@@ -134,19 +134,17 @@
       box-shadow: 0 10px 30px rgba(0,0,0,0.5);
       border-radius: 4px;
       cursor: default;
-      max-width: 100%;
-      max-height: 100%;
-      object-fit: contain;
-      transition: border 0.2s, border-radius 0.2s;
+      display: block;
+      user-select: none;
     }
 
     .viewport.inspect-active #screen {
       cursor: crosshair !important;
     }
     .viewport.phone-mode #screen {
-      border: 8px solid #1e293b;
-      border-radius: 36px;
-      box-shadow: 0 20px 50px rgba(0,0,0,0.8), 0 0 0 1px #334155;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.65);
     }
     .btn-nav.active {
       background: #0284c7 !important;
@@ -434,6 +432,7 @@
                   deviceHeight = msg.metadata.deviceHeight;
                   canvas.width = deviceWidth;
                   canvas.height = deviceHeight;
+                  fitCanvas();
                 }
               }
               ctx.drawImage(img, 0, 0, deviceWidth, deviceHeight);
@@ -466,6 +465,7 @@
               deviceHeight = msg.metrics.height;
               canvas.width = deviceWidth;
               canvas.height = deviceHeight;
+              fitCanvas();
             }
             if (msg.title) {
               document.title = msg.title + ' — VibeCode';
@@ -510,13 +510,30 @@
       urlInput.value = url;
     }
 
+    function fitCanvas() {
+      const vw = Math.max(100, viewport.clientWidth - 8);
+      const vh = Math.max(100, viewport.clientHeight - 8);
+      const scale = Math.min(vw / deviceWidth, vh / deviceHeight);
+      canvas.style.width = Math.max(1, Math.floor(deviceWidth * scale)) + 'px';
+      canvas.style.height = Math.max(1, Math.floor(deviceHeight * scale)) + 'px';
+    }
+    window.addEventListener('resize', fitCanvas);
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(fitCanvas).observe(viewport);
+    }
+    fitCanvas();
+
     function getCoords(e) {
       const rect = canvas.getBoundingClientRect();
-      const scaleX = deviceWidth / rect.width;
-      const scaleY = deviceHeight / rect.height;
+      const cw = canvas.clientWidth || rect.width;
+      const ch = canvas.clientHeight || rect.height;
+      const offsetLeft = rect.left + (rect.width - cw) / 2;
+      const offsetTop = rect.top + (rect.height - ch) / 2;
+      const scaleX = deviceWidth / cw;
+      const scaleY = deviceHeight / ch;
       return {
-        x: Math.round((e.clientX - rect.left) * scaleX),
-        y: Math.round((e.clientY - rect.top) * scaleY)
+        x: Math.max(0, Math.min(deviceWidth - 1, Math.round((e.clientX - offsetLeft) * scaleX))),
+        y: Math.max(0, Math.min(deviceHeight - 1, Math.round((e.clientY - offsetTop) * scaleY)))
       };
     }
 
@@ -660,12 +677,16 @@
     });
 
     // Canvas Mouse Event Handlers
+    let isPointerDown = false;
+    let wheelAccX = 0, wheelAccY = 0, wheelLastX = 0, wheelLastY = 0, wheelRaf = 0;
+
     canvas.addEventListener('mousemove', (e) => {
       const now = performance.now();
-      if (now - lastMouseMove < 25) return; // ~40 FPS throttle for moves
+      if (!isPointerDown && now - lastMouseMove < 25) return;
+      if (isPointerDown && now - lastMouseMove < 12) return;
       lastMouseMove = now;
       const { x, y } = getCoords(e);
-      send('mouse', { params: { type: 'mouseMoved', x, y } });
+      send('mouse', { params: { type: 'mouseMoved', x, y, button: isPointerDown ? 'left' : 'none', buttons: isPointerDown ? 1 : 0 } });
     });
 
     canvas.addEventListener('mousedown', (e) => {
@@ -679,6 +700,7 @@
         send('inspect', { x, y });
         return;
       }
+      if (e.button === 0) isPointerDown = true;
       send('mouse', {
         params: {
           type: 'mousePressed',
@@ -689,7 +711,9 @@
       });
     });
 
-    canvas.addEventListener('mouseup', (e) => {
+    window.addEventListener('mouseup', (e) => {
+      if (!isPointerDown && e.target !== canvas) return;
+      isPointerDown = false;
       const { x, y } = getCoords(e);
       send('mouse', {
         params: {
@@ -704,14 +728,30 @@
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       const { x, y } = getCoords(e);
-      send('mouse', {
-        params: {
-          type: 'mouseWheel',
-          x, y,
-          deltaX: e.deltaX,
-          deltaY: e.deltaY
-        }
-      });
+      wheelAccX += e.deltaX;
+      wheelAccY += e.deltaY;
+      wheelLastX = x;
+      wheelLastY = y;
+      if (!wheelRaf) {
+        wheelRaf = requestAnimationFrame(() => {
+          wheelRaf = 0;
+          const dx = Math.round(wheelAccX);
+          const dy = Math.round(wheelAccY);
+          wheelAccX = 0;
+          wheelAccY = 0;
+          if (dx !== 0 || dy !== 0) {
+            send('mouse', {
+              params: {
+                type: 'mouseWheel',
+                x: wheelLastX,
+                y: wheelLastY,
+                deltaX: dx,
+                deltaY: dy
+              }
+            });
+          }
+        });
+      }
     }, { passive: false });
 
     // Right-Click Context Menu Trigger

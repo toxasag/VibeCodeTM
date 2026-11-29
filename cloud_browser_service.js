@@ -72,15 +72,19 @@ class CloudBrowser {
   }
 
   async connectCDP() {
-    const tabs = await new Promise((res, rej) => {
-      http.get("http://127.0.0.1:" + CDP_PORT + "/json/list", r => {
-        let b = "";
-        r.on("data", c => b += c);
-        r.on("end", () => res(JSON.parse(b)));
-      }).on("error", rej);
-    });
-
-    this.activeTab = tabs.find(t => t.type === "page") || tabs[0];
+    let tabs = [];
+    for (let i = 0; i < 20; i++) {
+      tabs = await new Promise((res, rej) => {
+        http.get("http://127.0.0.1:" + CDP_PORT + "/json/list", r => {
+          let b = "";
+          r.on("data", c => b += c);
+          r.on("end", () => { try { res(JSON.parse(b)); } catch { res([]); } });
+        }).on("error", rej);
+      });
+      this.activeTab = tabs.find(t => t.type === "page") || tabs[0];
+      if (this.activeTab) break;
+      await new Promise(r => setTimeout(r, 250));
+    }
     if (!this.activeTab) throw new Error("No page tab available in Chromium");
     console.log("[CloudBrowser] Target tab:", this.activeTab.id, this.activeTab.url);
 

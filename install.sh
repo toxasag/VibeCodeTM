@@ -132,8 +132,10 @@ done
 [ -e "$ENGINES_DIR/patch_agy.py" ] && ln -sfn "$ENGINES_DIR/patch_agy.py" /usr/local/bin/patch-agy
 
 # Copy global AGENTS.md & unify skills symlink if missing
-if [ -f "$APP_DIR/AGENTS.md" ] && [ ! -f /home/vibecodetm/AGENTS.md ]; then
-  cp -f "$APP_DIR/AGENTS.md" /home/vibecodetm/AGENTS.md
+if [ -f "$APP_DIR/AGENTS.md" ]; then
+  [ ! -f /home/vibecodetm/AGENTS.md ] && cp -f "$APP_DIR/AGENTS.md" /home/vibecodetm/AGENTS.md
+  [ ! -f /home/vibecodetm/.codex/AGENTS.md ] && cp -f "$APP_DIR/AGENTS.md" /home/vibecodetm/.codex/AGENTS.md
+  [ ! -f /home/vibecodetm/.claude/CLAUDE.md ] && cp -f "$APP_DIR/AGENTS.md" /home/vibecodetm/.claude/CLAUDE.md
 fi
 mkdir -p /home/vibecodetm/.gemini/config/skills
 if [ -f "$APP_DIR/default-skills.tar.gz" ]; then
@@ -142,6 +144,8 @@ if [ -f "$APP_DIR/default-skills.tar.gz" ]; then
   rm -f "$DATA_DIR/skills_index.json"
 fi
 ln -sfn /home/vibecodetm/.gemini/config/skills /home/vibecodetm/.claude/skills
+rm -rf /home/vibecodetm/.codex/skills
+ln -sfn /home/vibecodetm/.gemini/config/skills /home/vibecodetm/.codex/skills
 
 # Register vibecodetm-memory MCP in supported engines without wiping custom entries
 node -e '

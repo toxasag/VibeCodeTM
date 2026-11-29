@@ -46,10 +46,24 @@ EOF
   echo "-> Создан $ENV_FILE с новым токеном доступа."
 fi
 
-# Sync token from ENV_FILE into static/index.html if present
+# Sync token from ENV_FILE into static/index.html and any Nginx configs with placeholder/empty token
 CUR_TOKEN="$(grep -E '^VIBECODETM_ACCESS_TOKEN=' "$ENV_FILE" | head -n 1 | cut -d= -f2- | tr -d ' \r\n')"
-if [ -n "$CUR_TOKEN" ] && [ -f "$APP_DIR/static/index.html" ]; then
-  sed -i -E "s/var token = '[a-zA-Z0-9_-]+'/var token = '$CUR_TOKEN'/" "$APP_DIR/static/index.html"
+if [ -n "$CUR_TOKEN" ]; then
+  if [ -f "$APP_DIR/static/index.html" ]; then
+    sed -i -E "s/var token = '[a-zA-Z0-9_-]+'/var token = '$CUR_TOKEN'/" "$APP_DIR/static/index.html"
+  fi
+  NGX_UPDATED=0
+  for ngx_f in /etc/nginx/sites-available/* /etc/nginx/conf.d/*.conf /etc/nginx/fastpanel2-sites/*/*.conf; do
+    [ -f "$ngx_f" ] || continue
+    if grep -qE "REPLACE_ON_INSTALL_WITH_VIBECODETM_ACCESS_TOKEN|proxy_set_header x-vtm-token \"\";" "$ngx_f" 2>/dev/null; then
+      sed -i -E "s|REPLACE_ON_INSTALL_WITH_VIBECODETM_ACCESS_TOKEN|$CUR_TOKEN|g; s|proxy_set_header x-vtm-token \"\";|proxy_set_header x-vtm-token \"$CUR_TOKEN\";|g" "$ngx_f"
+      NGX_UPDATED=1
+      echo "-> Обновлён токен x-vtm-token в $ngx_f"
+    fi
+  done
+  if [ "$NGX_UPDATED" -eq 1 ] && command -v nginx >/dev/null 2>&1; then
+    nginx -t && systemctl reload nginx || true
+  fi
 fi
 
 # Install Node dependencies
@@ -58,11 +72,68 @@ if [ -f "$APP_DIR/package.json" ]; then
   (cd "$APP_DIR" && npm ci --omit=dev --no-audit --no-fund)
 fi
 
-# Copy agy wrapper if available and not overriding customized binary
-if [ -f "$APP_DIR/agy" ] && [ ! -f "$ENGINES_DIR/agy" ]; then
+# Install CLI engines into /opt/vibecodetm-engines
+ENGINES_ROOT="$(dirname "$ENGINES_DIR")"
+if command -v npm >/dev/null 2>&1; then
+  echo "-> Проверяю и устанавливаю CLI-движки (claude-code, codex, grok) в $ENGINES_ROOT..."
+  for pkg_bin in "@anthropic-ai/claude-code:claude" "@openai/codex:codex" "@xai-official/grok:grok"; do
+    PKG="${pkg_bin%%:*}"
+    BIN="${pkg_bin##*:}"
+    if [ ! -e "$ENGINES_DIR/$BIN" ] && [ ! -d "$ENGINES_ROOT/lib/node_modules/$PKG" ]; then
+      NPM_CONFIG_PREFIX="$ENGINES_ROOT" npm install -g "$PKG" --no-audit --no-fund --silent || echo "WARN: не удалось установить $PKG"
+    fi
+  done
+fi
+
+# Setup Claude wrapper preserving claude.orig_symlink
+if [ -f "$APP_DIR/claude" ] && [ -e "$ENGINES_ROOT/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe" ]; then
+  ln -sfn ../lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe "$ENGINES_DIR/claude.orig_symlink"
+  cp -f "$APP_DIR/claude" "$ENGINES_DIR/claude"
+  chmod +x "$ENGINES_DIR/claude"
+fi
+
+# Install Antigravity CLI binary (agy.bin) + patch_agy.py + agy rotator wrapper
+[ -f "$APP_DIR/patch_agy.py" ] && cp -f "$APP_DIR/patch_agy.py" "$ENGINES_DIR/patch_agy.py" && chmod +x "$ENGINES_DIR/patch_agy.py"
+if [ ! -x "$ENGINES_DIR/agy.bin" ]; then
+  echo "-> Скачиваю Antigravity CLI (agy.bin)..."
+  AGY_URL="$(node -e '
+    const https = require("https");
+    https.get("https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json", r => {
+      let d = ""; r.on("data", c => d += c);
+      r.on("end", () => { try { console.log(JSON.parse(d).url || ""); } catch {} });
+    }).on("error", () => {});
+  ' 2>/dev/null || true)"
+  if [ -n "$AGY_URL" ]; then
+    TMP_AGY="$(mktemp -d /tmp/vtm-agy-XXXXXX)"
+    if curl -fsSL "$AGY_URL" -o "$TMP_AGY/agy.tar.gz" && tar -xzf "$TMP_AGY/agy.tar.gz" -C "$TMP_AGY"; then
+      FOUND_AGY="$(find "$TMP_AGY" -type f -name 'agy*' | head -n 1)"
+      if [ -n "$FOUND_AGY" ]; then
+        cp -f "$FOUND_AGY" "$ENGINES_DIR/agy.bin"
+        chmod +x "$ENGINES_DIR/agy.bin"
+        if [ -f "$ENGINES_DIR/patch_agy.py" ] && command -v python3 >/dev/null 2>&1; then
+          python3 "$ENGINES_DIR/patch_agy.py" "$ENGINES_DIR/agy.bin" || true
+          touch "$ENGINES_DIR/.agy_patched"
+        fi
+      fi
+    fi
+    rm -rf "$TMP_AGY"
+  fi
+fi
+if [ -f "$APP_DIR/agy" ]; then
   cp -f "$APP_DIR/agy" "$ENGINES_DIR/agy"
   chmod +x "$ENGINES_DIR/agy"
 fi
+for cli_name in agy claude codex grok; do
+  [ -e "$ENGINES_DIR/$cli_name" ] && ln -sfn "$ENGINES_DIR/$cli_name" "/usr/local/bin/$cli_name"
+done
+[ -e "$ENGINES_DIR/patch_agy.py" ] && ln -sfn "$ENGINES_DIR/patch_agy.py" /usr/local/bin/patch-agy
+
+# Copy global AGENTS.md & unify skills symlink if missing
+if [ -f "$APP_DIR/AGENTS.md" ] && [ ! -f /home/vibecodetm/AGENTS.md ]; then
+  cp -f "$APP_DIR/AGENTS.md" /home/vibecodetm/AGENTS.md
+fi
+mkdir -p /home/vibecodetm/.gemini/config/skills
+ln -sfn /home/vibecodetm/.gemini/config/skills /home/vibecodetm/.claude/skills
 
 # Register vibecodetm-memory MCP in supported engines without wiping custom entries
 node -e '
@@ -92,12 +163,21 @@ node -e '
 chown -R vibecodetm:vibecodetm "$APP_DIR" /home/vibecodetm /opt/vibecodetm-engines
 chmod +x "$APP_DIR/scripts/"*.sh "$APP_DIR/memory-mcp.js" "$APP_DIR/session-summarizer.js" "$APP_DIR/sync-project-memory.js" 2>/dev/null || true
 
-# Install systemd units (backend, companion, safe auto-updater watcher)
+# Allow vibecodetm user to safely restart backend when needed
+cat > /etc/sudoers.d/vibecodetm <<'EOF'
+vibecodetm ALL=(ALL) NOPASSWD: /bin/systemctl restart vibecodetm-server, /bin/systemctl reload vibecodetm-server
+EOF
+chmod 440 /etc/sudoers.d/vibecodetm
+
+# Install systemd units (backend, companion, claude-bridge, safe auto-updater watcher)
 cp -f "$APP_DIR/configs/vibecodetm-server.service" /etc/systemd/system/vibecodetm-server.service
 cp -f "$APP_DIR/configs/vibecodetm-companion.service" /etc/systemd/system/vibecodetm-companion.service
+[ -f "$APP_DIR/configs/claude-bridge.service" ] && cp -f "$APP_DIR/configs/claude-bridge.service" /etc/systemd/system/claude-bridge.service
 bash "$APP_DIR/scripts/setup-updater-systemd.sh"
 
+systemctl daemon-reload
 systemctl enable --now vibecodetm-server vibecodetm-companion
+[ -f /etc/systemd/system/claude-bridge.service ] && systemctl enable --now claude-bridge || true
 
 if [ ! -f "$HTPASSWD_FILE" ] && command -v htpasswd >/dev/null 2>&1; then
   mkdir -p "$(dirname "$HTPASSWD_FILE")"
@@ -112,3 +192,4 @@ echo "=== Установка VibeCode Team-Big завершена ==="
 echo "vibecodetm-server:    $(systemctl is-active vibecodetm-server)"
 echo "vibecodetm-companion: $(systemctl is-active vibecodetm-companion)"
 echo "vibecodetm-updater:   $(systemctl is-active vibecodetm-updater.path)"
+[ -f /etc/systemd/system/claude-bridge.service ] && echo "claude-bridge:        $(systemctl is-active claude-bridge)" || true

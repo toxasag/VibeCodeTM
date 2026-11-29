@@ -787,24 +787,24 @@ function UY(){
   ]))) => i.map(i => d[i]);
   var __vite__mapDeps = window.__vite__mapDeps;
 
-  // 0.1 Remote Live Preview & Cloud Browser Interceptor
+  // 0.1 Native Live Preview & Reverse Proxy Interceptor (0 latency, single browser bar)
   function resolveTargetUrl(val) {
     if (typeof val !== 'string' || !val) return val;
     const m = val.match(/^https?:\/\/(127\.0\.0\.1|localhost):(\d+)(\/.*)?$/);
     if (m) {
       return window.location.origin + '/preview/' + m[2] + (m[3] || '/');
     }
-    if (val.includes('/preview/') || val.includes('/cloud-browser/') || val.startsWith('about:')) {
+    if (val.includes('/preview/') || val.includes('/live-proxy') || val.startsWith('about:')) {
       return val;
     }
     let target = val;
     if (target.startsWith(window.location.origin + '/')) {
-      target = target.replace(window.location.origin + '/', '');
+      return val;
     }
     if (!target.startsWith('http://') && !target.startsWith('https://')) {
       target = 'https://' + target;
     }
-    return '/cloud-browser/?url=' + encodeURIComponent(target);
+    return '/live-proxy?url=' + encodeURIComponent(target);
   }
 
   const origSetAttribute = Element.prototype.setAttribute;
@@ -813,7 +813,7 @@ function UY(){
       if (name === 'sandbox') {
         val = 'allow-scripts allow-same-origin allow-forms allow-popups allow-modals';
       } else if (name === 'src' && typeof val === 'string') {
-        if (!val.includes('/cloud-browser/')) {
+        if (!val.includes('/live-proxy')) {
           val = resolveTargetUrl(val);
         }
       }
@@ -825,7 +825,7 @@ function UY(){
   if (origIframeSrcDescriptor && origIframeSrcDescriptor.set) {
     Object.defineProperty(HTMLIFrameElement.prototype, 'src', {
       set(val) {
-        if (typeof val === 'string' && val.includes('/cloud-browser/')) {
+        if (typeof val === 'string' && val.includes('/live-proxy')) {
           return origIframeSrcDescriptor.set.call(this, val);
         }
         val = resolveTargetUrl(val);
@@ -841,8 +841,7 @@ function UY(){
     document.querySelectorAll('iframe').forEach(iframe => {
       const curSrc = iframe.getAttribute('src') || '';
       const fullSrc = iframe.src || '';
-      // NEVER touch an iframe that is already on cloud-browser!
-      if (curSrc.includes('/cloud-browser/') || fullSrc.includes('/cloud-browser/')) {
+      if (curSrc.includes('/live-proxy') || fullSrc.includes('/live-proxy')) {
         return;
       }
       if (curSrc) {

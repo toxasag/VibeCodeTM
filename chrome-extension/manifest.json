@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "VibeCode Inspector",
+  "version": "1.0.0",
+  "description": "Выбор любого элемента на странице и мгновенная отправка агенту VibeCode Team-Big",
+  "permissions": ["activeTab", "storage", "scripting"],
+  "host_permissions": ["<all_urls>"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "VibeCode Inspector"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "commands": {
+    "toggle-inspect": {
+      "suggested_key": {
+        "default": "Alt+Shift+E"
+      },
+      "description": "Включить выбор элемента для VibeCode"
+    }
+  }
+}

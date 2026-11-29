@@ -44,16 +44,14 @@
 
       function matchesTarget(str) {
         if (!str) return false;
-        // Strictly protect GETVOXLY - NEVER match
-        if (str === 'GETVOXLY' || str.includes('/projects/GETVOXLY') || str.includes('\"GETVOXLY\"')) {
+        // Strictly protect voxly and GETVOXLY - NEVER match
+        const lower = str.toLowerCase();
+        if (lower.includes('voxly') || lower.includes('getvoxly')) {
           return false;
         }
-        const lower = str.toLowerCase();
         for (const t of cleanList) {
           const tl = t.toLowerCase();
-          if (tl === 'voxly' && (lower.includes('getvoxly') || str.includes('GETVOXLY'))) {
-            continue;
-          }
+          if (tl === 'voxly' || tl === 'getvoxly') continue;
           if (str.includes(t) || lower.includes(tl)) return true;
         }
         return false;
@@ -69,7 +67,7 @@
                 return !matchesTarget(item);
               }
               const s = JSON.stringify(item);
-              if (s.includes('/projects/GETVOXLY') || s.includes('\"GETVOXLY\"')) return true;
+              if (s.toLowerCase().includes('voxly') || s.includes('GETVOXLY')) return true;
               return !matchesTarget(s);
             })
             .map(item => cleanVal(item));
@@ -91,13 +89,11 @@
         if (!k) continue;
         const raw = localStorage.getItem(k);
         if (!raw) continue;
+        const rawLower = raw.toLowerCase();
+        if (rawLower.includes('voxly') || rawLower.includes('getvoxly')) continue;
         const hasAnyTarget = cleanList.some(t => {
           const tl = t.toLowerCase();
-          const rawLower = raw.toLowerCase();
-          if (tl === 'voxly') {
-            const replaced = rawLower.replace(/getvoxly/g, '');
-            return replaced.includes('voxly');
-          }
+          if (tl === 'voxly' || tl === 'getvoxly') return false;
           return raw.includes(t) || rawLower.includes(tl);
         });
 
@@ -121,7 +117,7 @@
 
   // Immediate synchronous purge on script evaluation
   try {
-    window.__vf_deepPurgeProject(['CRM-PLUS', 'crm-plus', 'c96d1e9a', 'voxly', '/projects/CRM-PLUS', '/projects/voxly']);
+    window.__vf_deepPurgeProject(['CRM-PLUS', 'crm-plus', 'c96d1e9a', '/projects/CRM-PLUS']);
   } catch(e) {}
 
 
@@ -662,7 +658,7 @@
       }
 
       /* =========================================================================
-         6. PROJECT HEADER CLEAN LABEL
+         6. PROJECT HEADER CLEAN LABEL & AGENT / ENGINE CONTROLS
          ========================================================================= */
       .vtm-project-clean-label {
         font-size: 20px !important;
@@ -676,6 +672,151 @@
       html.dark .vtm-project-clean-label,
       .dark .vtm-project-clean-label {
         color: #a1a1aa !important;
+      }
+
+      .vtm-h1-controls {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: 8px;
+        vertical-align: middle;
+      }
+      .vtm-h1-dropdown-wrap {
+        position: relative;
+        display: inline-flex;
+      }
+      .vtm-h1-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        height: 28px;
+        border-radius: 8px;
+        font-size: 12.5px;
+        font-weight: 500;
+        cursor: pointer;
+        border: 1px solid rgba(63, 63, 70, 0.7);
+        background: rgba(39, 39, 42, 0.65);
+        color: #e4e4e7;
+        transition: all 0.15s ease;
+        user-select: none;
+        white-space: nowrap;
+      }
+      .vtm-h1-pill:hover {
+        background: rgba(63, 63, 70, 0.9);
+        border-color: rgba(113, 113, 122, 0.95);
+        color: #ffffff;
+      }
+      .vtm-h1-pill:active {
+        transform: scale(0.98);
+      }
+      .vtm-h1-pill-icon {
+        font-size: 13px;
+        line-height: 1;
+      }
+      .vtm-h1-pill-label {
+        font-weight: 500;
+      }
+      .vtm-h1-pill-arrow {
+        color: #71717a;
+        transition: transform 0.15s ease;
+      }
+      .vtm-h1-dropdown-wrap.open .vtm-h1-pill-arrow {
+        transform: rotate(180deg);
+      }
+      .vtm-h1-menu {
+        position: absolute;
+        top: calc(100% + 6px);
+        left: 0;
+        min-width: 290px;
+        background: rgba(24, 24, 27, 0.98);
+        border: 1px solid rgba(63, 63, 70, 0.9);
+        border-radius: 12px;
+        box-shadow: 0 16px 36px -4px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.05);
+        padding: 6px;
+        z-index: 9999;
+        backdrop-filter: blur(16px);
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .vtm-h1-menu-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: background 0.12s ease;
+        color: #d4d4d8;
+      }
+      .vtm-h1-menu-item:hover {
+        background: rgba(63, 63, 70, 0.65);
+        color: #ffffff;
+      }
+      .vtm-h1-menu-item.active {
+        background: rgba(16, 185, 129, 0.12);
+        border: 1px solid rgba(16, 185, 129, 0.28);
+        color: #6ee7b7;
+      }
+      .vtm-h1-menu-item-icon {
+        font-size: 15px;
+        line-height: 1.2;
+        margin-top: 1px;
+      }
+      .vtm-h1-menu-item-content {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        flex: 1;
+      }
+      .vtm-h1-menu-item-title {
+        font-size: 12.5px;
+        font-weight: 600;
+        line-height: 1.2;
+      }
+      .vtm-h1-menu-item-desc {
+        font-size: 11px;
+        color: #71717a;
+        line-height: 1.3;
+      }
+      .vtm-h1-menu-item.active .vtm-h1-menu-item-desc {
+        color: #34d399;
+        opacity: 0.85;
+      }
+      .vtm-h1-menu-item-check {
+        margin-left: auto;
+        color: #10b981;
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      /* Light theme overrides */
+      :root:not(.dark) .vtm-h1-pill {
+        background: rgba(244, 244, 245, 0.95);
+        border-color: rgba(212, 212, 216, 0.95);
+        color: #27272a;
+      }
+      :root:not(.dark) .vtm-h1-pill:hover {
+        background: #ffffff;
+        border-color: #a1a1aa;
+        color: #09090b;
+      }
+      :root:not(.dark) .vtm-h1-menu {
+        background: rgba(255, 255, 255, 0.99);
+        border-color: rgba(212, 212, 216, 0.95);
+        box-shadow: 0 16px 36px -4px rgba(0, 0, 0, 0.15);
+      }
+      :root:not(.dark) .vtm-h1-menu-item {
+        color: #3f3f46;
+      }
+      :root:not(.dark) .vtm-h1-menu-item:hover {
+        background: rgba(244, 244, 245, 0.95);
+        color: #09090b;
+      }
+      :root:not(.dark) .vtm-h1-menu-item.active {
+        background: rgba(16, 185, 129, 0.1);
+        color: #059669;
       }
 
       /* Base mobile & tablet typography fix */
@@ -1240,6 +1381,9 @@
 
         if (res.ok) {
           const resolvedId = res.session?.id || targetSessionId;
+          if (resolvedId && resolvedId !== targetSessionId && window.K && typeof window.K.renameSession === "function") {
+            try { window.K.renameSession(resolvedId, newName); } catch(e) {}
+          }
           showToast("Сессия успешно переименована");
           if (typeof onRenamed === "function") {
             onRenamed(newName);
@@ -1352,40 +1496,511 @@
   }
 
   // =========================================================================
-  // NODE 4: PROJECT BLOCK REFACTORING ("Ещё сессия здесь в" -> "Проект:")
+  // NODE 4: PROJECT BLOCK CONTROLS (PROJECT, AGENT SYSTEM, ENGINE)
   // =========================================================================
+
+  const AGENT_SYSTEM_OPTIONS = [
+    { id: 'auto', label: 'AI Advisor', icon: '✨', title: 'AI Advisor (Автономный)', desc: 'Авто-стратегия, подбор скиллов, динамический запуск' },
+    { id: 'solo', label: 'Solo', icon: '⚡', title: 'Solo (Один агент)', desc: 'Прямое выполнение задачи одним агентом' },
+    { id: 'orchestrator', label: 'Orchestrator', icon: '🎭', title: 'Orchestrator (Архитектор + Воркеры)', desc: 'Планировщик строит план, воркеры пишут код' },
+    { id: 'swarm', label: 'Swarm', icon: '🐝', title: 'Swarm (Рой агентов)', desc: 'Параллельный рой агентов на одной задаче' },
+    { id: 'fusion', label: 'Fusion', icon: '🔮', title: 'Fusion (Параллельный синтез)', desc: 'Синтез решений нескольких независимых моделей' }
+  ];
+
+  const ENGINE_OPTIONS = [
+    { id: 'antigravity-cli', label: 'Antigravity CLI', icon: '🤖', title: 'Antigravity CLI (Google Gemini)', desc: 'Gemini 3.8 Pro/Flash · Ротация Google-аккаунтов' },
+    { id: 'claude-code', label: 'Claude Code', icon: '🟣', title: 'Claude Code (Anthropic)', desc: 'Claude 3.5 Sonnet / 3.7 с инструментами' },
+    { id: 'codex', label: 'Codex / OpenAI', icon: '🟢', title: 'Codex (OpenAI)', desc: 'GPT-4o, o1, o3-mini' },
+    { id: 'api', label: 'Direct API', icon: '⚡', title: 'Direct API', desc: 'Прямые запросы к LLM без CLI' }
+  ];
+
+  function getCurrentMode() {
+    if (window.__vf_activeMode) return window.__vf_activeMode;
+    const toolbarMenus = document.querySelectorAll('[data-toolbar-menu]');
+    for (const menu of toolbarMenus) {
+      const btn = menu.querySelector('button');
+      if (!btn) continue;
+      const key = Object.keys(btn).find(k => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
+      if (!key) continue;
+      let fiber = btn[key];
+      while (fiber) {
+        if (fiber.memoizedProps && Array.isArray(fiber.memoizedProps.options)) {
+          const hasModes = fiber.memoizedProps.options.some(o => o.value === 'solo' || o.value === 'orchestrator' || o.value === 'swarm');
+          if (hasModes) {
+            return fiber.memoizedProps.value || 'auto';
+          }
+        }
+        fiber = fiber.return;
+      }
+    }
+    if (document.body.textContent.includes('Авто начнёт с:')) return 'auto';
+    return 'auto';
+  }
+
+  function getCurrentEngine() {
+    if (window.__vf_activeEngine) return window.__vf_activeEngine;
+    const stored = localStorage.getItem('vtm_preferred_engine');
+    if (stored) return stored;
+    const engineBtn = document.querySelector('[aria-label="Движок"], [aria-label="session.engine"]');
+    if (engineBtn) {
+      const txt = engineBtn.textContent.trim();
+      if (txt) {
+        if (txt.toLowerCase().includes('antigravity')) return 'antigravity-cli';
+        if (txt.toLowerCase().includes('claude')) return 'claude-code';
+        if (txt.toLowerCase().includes('codex') || txt.toLowerCase().includes('openai')) return 'codex';
+        if (txt.toLowerCase().includes('api')) return 'api';
+        return txt;
+      }
+    }
+    return 'antigravity-cli';
+  }
+
+  function setNativeMode(modeId) {
+    window.__vf_activeMode = modeId;
+    let updated = false;
+
+    // Direct React Fiber setter
+    const toolbarMenus = document.querySelectorAll('[data-toolbar-menu]');
+    for (const menu of toolbarMenus) {
+      const btn = menu.querySelector('button');
+      if (!btn) continue;
+      const key = Object.keys(btn).find(k => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
+      if (!key) continue;
+      let fiber = btn[key];
+      while (fiber) {
+        if (fiber.memoizedProps && typeof fiber.memoizedProps.onChange === 'function' && Array.isArray(fiber.memoizedProps.options)) {
+          const hasModes = fiber.memoizedProps.options.some(o => o.value === 'solo' || o.value === 'orchestrator' || o.value === 'swarm');
+          if (hasModes) {
+            console.log('[VibeCode] Found mode onChange on fiber! Switching to:', modeId);
+            fiber.memoizedProps.onChange(modeId);
+            updated = true;
+            break;
+          }
+        }
+        fiber = fiber.return;
+      }
+      if (updated) break;
+    }
+
+    // Fallback: DOM click
+    if (!updated) {
+      for (const menu of toolbarMenus) {
+        const btn = menu.querySelector('button');
+        if (!btn) continue;
+        const aria = btn.getAttribute('aria-label') || '';
+        if (aria.includes('Режим') || aria.includes('mode') || btn.querySelector('svg')) {
+          btn.click();
+          setTimeout(() => {
+            const menuItems = document.querySelectorAll('div[role="menu"] button, div[role="listbox"] button');
+            for (const item of menuItems) {
+              const text = item.textContent.toLowerCase();
+              if ((modeId === 'solo' && text.includes('solo')) ||
+                  (modeId === 'orchestrator' && text.includes('orchestrator')) ||
+                  (modeId === 'swarm' && text.includes('swarm')) ||
+                  (modeId === 'fusion' && text.includes('fusion')) ||
+                  (modeId === 'auto' && (text.includes('auto') || text.includes('advisor')))) {
+                item.click();
+                return;
+              }
+            }
+            btn.click();
+          }, 60);
+          break;
+        }
+      }
+    }
+
+    updateH1ControlsUI();
+    closeH1Menus();
+    const opt = AGENT_SYSTEM_OPTIONS.find(o => o.id === modeId);
+    showToast('Агентная система: ' + (opt ? opt.title : modeId), 'success');
+  }
+
+  function setNativeEngine(engineId) {
+    window.__vf_activeEngine = engineId;
+    localStorage.setItem('vtm_preferred_engine', engineId);
+
+    const nativeEngineBtn = document.querySelector('[aria-label="Движок"], [aria-label="session.engine"]');
+    if (nativeEngineBtn) {
+      const key = Object.keys(nativeEngineBtn).find(k => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
+      if (key) {
+        let fiber = nativeEngineBtn[key];
+        while (fiber) {
+          if (fiber.memoizedProps && typeof fiber.memoizedProps.onPick === 'function') {
+            console.log('[VibeCode] Calling onPick on engine fiber:', engineId);
+            fiber.memoizedProps.onPick(engineId);
+            break;
+          }
+          fiber = fiber.return;
+        }
+      }
+    }
+
+    updateH1ControlsUI();
+    closeH1Menus();
+    const opt = ENGINE_OPTIONS.find(o => o.id === engineId);
+    showToast('Движок: ' + (opt ? opt.title : engineId), 'success');
+  }
+
+  function closeH1Menus() {
+    document.querySelectorAll('.vtm-h1-menu').forEach(m => { m.style.display = 'none'; });
+    document.querySelectorAll('.vtm-h1-dropdown-wrap').forEach(w => { w.classList.remove('open'); });
+  }
+
+  function updateH1ControlsUI() {
+    const curMode = getCurrentMode();
+    const curEngine = getCurrentEngine();
+
+    const agentPill = document.getElementById('vtm-h1-agent-pill');
+    if (agentPill) {
+      const opt = AGENT_SYSTEM_OPTIONS.find(o => o.id === curMode) || AGENT_SYSTEM_OPTIONS[0];
+      const iconSpan = agentPill.querySelector('.vtm-h1-pill-icon');
+      const labelSpan = agentPill.querySelector('.vtm-h1-pill-label');
+      if (iconSpan) iconSpan.textContent = opt.icon;
+      if (labelSpan) labelSpan.textContent = opt.label;
+    }
+
+    const agentMenu = document.getElementById('vtm-h1-agent-menu');
+    if (agentMenu) {
+      agentMenu.querySelectorAll('.vtm-h1-menu-item').forEach(el => {
+        if (el.dataset.mode === curMode) {
+          el.classList.add('active');
+          if (!el.querySelector('.vtm-h1-menu-item-check')) {
+            const check = document.createElement('span');
+            check.className = 'vtm-h1-menu-item-check';
+            check.textContent = '✓';
+            el.appendChild(check);
+          }
+        } else {
+          el.classList.remove('active');
+          const check = el.querySelector('.vtm-h1-menu-item-check');
+          if (check) check.remove();
+        }
+      });
+    }
+
+    const enginePill = document.getElementById('vtm-h1-engine-pill');
+    if (enginePill) {
+      const opt = ENGINE_OPTIONS.find(o => o.id === curEngine || curEngine.includes(o.id.replace('-cli', ''))) || ENGINE_OPTIONS[0];
+      const iconSpan = enginePill.querySelector('.vtm-h1-pill-icon');
+      const labelSpan = enginePill.querySelector('.vtm-h1-pill-label');
+      if (iconSpan) iconSpan.textContent = opt.icon;
+      if (labelSpan) labelSpan.textContent = opt.label;
+    }
+
+    const engineMenu = document.getElementById('vtm-h1-engine-menu');
+    if (engineMenu) {
+      engineMenu.querySelectorAll('.vtm-h1-menu-item').forEach(el => {
+        if (el.dataset.engine === curEngine || curEngine.includes(el.dataset.engine.replace('-cli', ''))) {
+          el.classList.add('active');
+          if (!el.querySelector('.vtm-h1-menu-item-check')) {
+            const check = document.createElement('span');
+            check.className = 'vtm-h1-menu-item-check';
+            check.textContent = '✓';
+            el.appendChild(check);
+          }
+        } else {
+          el.classList.remove('active');
+          const check = el.querySelector('.vtm-h1-menu-item-check');
+          if (check) check.remove();
+        }
+      });
+    }
+  }
 
   function refactorProjectBlock() {
     const headings = document.querySelectorAll("h1.flex.flex-wrap, h1");
     headings.forEach(h1 => {
       const text = h1.textContent || "";
-      if ((text.includes("Ещё сессия") || text.includes("Новая сессия")) && (text.includes("в") || text.includes("Папка проекта"))) {
-        if (h1.dataset.vfProjectRefactored) return;
-        h1.dataset.vfProjectRefactored = "true";
+      const projectMenu = h1.querySelector('[aria-label*="проекта" i], [aria-label*="project" i], [data-headline-menu]');
+      const isNewSessionHeading = text.includes("Ещё сессия") || text.includes("Новая сессия") || text.includes("Проект:") || !!projectMenu;
 
-        for (let i = 0; i < h1.childNodes.length; i++) {
-          const node = h1.childNodes[i];
-          if (node.nodeType === Node.TEXT_NODE) {
-            const val = node.nodeValue.trim();
-            if (val === "Ещё сессия" || val === "Новая сессия") {
-              const labelSpan = document.createElement("span");
-              labelSpan.className = "vtm-project-clean-label";
-              labelSpan.textContent = "Проект:";
-              h1.replaceChild(labelSpan, node);
-            } else if (val === "в") {
-              node.nodeValue = " ";
-            }
+      if (!isNewSessionHeading) return;
+
+      for (let i = 0; i < h1.childNodes.length; i++) {
+        const node = h1.childNodes[i];
+        if (node.nodeType === Node.TEXT_NODE) {
+          const val = node.nodeValue.trim();
+          if (val === "Ещё сессия" || val === "Новая сессия") {
+            const labelSpan = document.createElement("span");
+            labelSpan.className = "vtm-project-clean-label";
+            labelSpan.textContent = "Проект:";
+            h1.replaceChild(labelSpan, node);
+          } else if (val === "в" || val === "с") {
+            node.nodeValue = " ";
           }
         }
+      }
 
-        const serverBadge = h1.querySelector('[aria-label="Где работать"]');
-        if (serverBadge) {
-          const wrapper = serverBadge.closest("[data-headline-menu]");
-          if (wrapper) wrapper.style.display = "none";
+      const serverBadge = h1.querySelector('[aria-label="Где работать"], [aria-label*="session.where" i]');
+      if (serverBadge) {
+        const wrapper = serverBadge.closest("[data-headline-menu]") || serverBadge;
+        if (wrapper) wrapper.style.display = "none";
+      }
+
+      // Mount or refresh the Agent System & Engine controls container
+      let controls = h1.querySelector("#vtm-h1-controls");
+      if (!controls) {
+        controls = document.createElement("div");
+        controls.id = "vtm-h1-controls";
+        controls.className = "vtm-h1-controls";
+
+        // 1. Agent System Pill
+        const curMode = getCurrentMode();
+        const modeOpt = AGENT_SYSTEM_OPTIONS.find(o => o.id === curMode) || AGENT_SYSTEM_OPTIONS[0];
+
+        const agentWrap = document.createElement("div");
+        agentWrap.className = "vtm-h1-dropdown-wrap";
+        agentWrap.id = "vtm-h1-agent-wrap";
+
+        const agentBtn = document.createElement("button");
+        agentBtn.type = "button";
+        agentBtn.className = "vtm-h1-pill";
+        agentBtn.id = "vtm-h1-agent-pill";
+        agentBtn.title = "Выбор агентной системы (Solo, Orchestrator, Swarm, Fusion, AI Advisor)";
+        agentBtn.innerHTML = `
+          <span class="vtm-h1-pill-icon">${modeOpt.icon}</span>
+          <span class="vtm-h1-pill-label">${modeOpt.label}</span>
+          <svg class="vtm-h1-pill-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+        `;
+
+        const agentMenu = document.createElement("div");
+        agentMenu.className = "vtm-h1-menu";
+        agentMenu.id = "vtm-h1-agent-menu";
+        agentMenu.style.display = "none";
+
+        AGENT_SYSTEM_OPTIONS.forEach(opt => {
+          const item = document.createElement("div");
+          item.className = "vtm-h1-menu-item" + (opt.id === curMode ? " active" : "");
+          item.dataset.mode = opt.id;
+          item.innerHTML = `
+            <span class="vtm-h1-menu-item-icon">${opt.icon}</span>
+            <div class="vtm-h1-menu-item-content">
+              <span class="vtm-h1-menu-item-title">${opt.title}</span>
+              <span class="vtm-h1-menu-item-desc">${opt.desc}</span>
+            </div>
+            ${opt.id === curMode ? '<span class="vtm-h1-menu-item-check">✓</span>' : ''}
+          `;
+          item.addEventListener("click", (e) => {
+            e.stopPropagation();
+            setNativeMode(opt.id);
+          });
+          agentMenu.appendChild(item);
+        });
+
+        agentBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const isOpen = agentMenu.style.display === "flex";
+          closeH1Menus();
+          if (!isOpen) {
+            agentMenu.style.display = "flex";
+            agentWrap.classList.add("open");
+          }
+        });
+
+        agentWrap.appendChild(agentBtn);
+        agentWrap.appendChild(agentMenu);
+        controls.appendChild(agentWrap);
+
+        // 2. Engine Pill
+        const curEngine = getCurrentEngine();
+        const engineOpt = ENGINE_OPTIONS.find(o => o.id === curEngine || curEngine.includes(o.id.replace('-cli', ''))) || ENGINE_OPTIONS[0];
+
+        const engineWrap = document.createElement("div");
+        engineWrap.className = "vtm-h1-dropdown-wrap";
+        engineWrap.id = "vtm-h1-engine-wrap";
+
+        const engineBtn = document.createElement("button");
+        engineBtn.type = "button";
+        engineBtn.className = "vtm-h1-pill";
+        engineBtn.id = "vtm-h1-engine-pill";
+        engineBtn.title = "Выбор движка (Antigravity CLI, Claude Code, Codex, Direct API)";
+        engineBtn.innerHTML = `
+          <span class="vtm-h1-pill-icon">${engineOpt.icon}</span>
+          <span class="vtm-h1-pill-label">${engineOpt.label}</span>
+          <svg class="vtm-h1-pill-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+        `;
+
+        const engineMenu = document.createElement("div");
+        engineMenu.className = "vtm-h1-menu";
+        engineMenu.id = "vtm-h1-engine-menu";
+        engineMenu.style.display = "none";
+
+        ENGINE_OPTIONS.forEach(opt => {
+          const isAct = opt.id === curEngine || curEngine.includes(opt.id.replace('-cli', ''));
+          const item = document.createElement("div");
+          item.className = "vtm-h1-menu-item" + (isAct ? " active" : "");
+          item.dataset.engine = opt.id;
+          item.innerHTML = `
+            <span class="vtm-h1-menu-item-icon">${opt.icon}</span>
+            <div class="vtm-h1-menu-item-content">
+              <span class="vtm-h1-menu-item-title">${opt.title}</span>
+              <span class="vtm-h1-menu-item-desc">${opt.desc}</span>
+            </div>
+            ${isAct ? '<span class="vtm-h1-menu-item-check">✓</span>' : ''}
+          `;
+          item.addEventListener("click", (e) => {
+            e.stopPropagation();
+            setNativeEngine(opt.id);
+          });
+          engineMenu.appendChild(item);
+        });
+
+        engineBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const isOpen = engineMenu.style.display === "flex";
+          closeH1Menus();
+          if (!isOpen) {
+            engineMenu.style.display = "flex";
+            engineWrap.classList.add("open");
+          }
+        });
+
+        engineWrap.appendChild(engineBtn);
+        engineWrap.appendChild(engineMenu);
+        controls.appendChild(engineWrap);
+
+        // Append controls right after project headline menu
+        const pMenu = h1.querySelector('[aria-label="Папка проекта"], [aria-label="session.project"], [aria-label*="project" i]');
+        if (pMenu) {
+          const projectWrapper = pMenu.closest("[data-headline-menu]") || pMenu;
+          if (projectWrapper && projectWrapper.nextSibling) {
+            h1.insertBefore(controls, projectWrapper.nextSibling);
+          } else if (projectWrapper) {
+            projectWrapper.after(controls);
+          } else {
+            h1.appendChild(controls);
+          }
+        } else {
+          h1.appendChild(controls);
         }
+      } else {
+        // If controls already mounted, keep values in sync
+        updateH1ControlsUI();
       }
     });
   }
+
+  // Close menus on outside click or Escape
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#vtm-h1-controls")) {
+      closeH1Menus();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      closeH1Menus();
+    }
+  });
+
+  // =========================================================================
+  // NODE 4.1: GUARANTEED GIT MODE SELECTION & "ПОЕХАЛИ →" LAUNCH HANDLER
+  // =========================================================================
+
+  function autoEnsureGitChoice() {
+    // 1. Radio groups inside warning card
+    const gitRadioGroups = document.querySelectorAll('div[role="radiogroup"]');
+    gitRadioGroups.forEach(group => {
+      const radios = group.querySelectorAll('button[role="radio"], button, [tabindex]');
+      if (radios.length > 0) {
+        const hasChecked = Array.from(radios).some(r => r.getAttribute('aria-checked') === 'true' || r.getAttribute('data-state') === 'checked');
+        if (!hasChecked) {
+          radios[0].click();
+          try {
+            const rKey = Object.keys(radios[0]).find(k => k.startsWith('__reactProps$'));
+            if (rKey && radios[0][rKey] && typeof radios[0][rKey].onClick === 'function') {
+              radios[0][rKey].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
+            }
+          } catch(e) {}
+        }
+      }
+    });
+
+    // 2. Direct warning card buttons (Включить контроль версий / Работать без git)
+    const gitCards = Array.from(document.querySelectorAll('button, div[role="radio"], div[tabindex]')).filter(el => {
+      const txt = (el.textContent || '').trim();
+      return txt.includes('Включить контроль версий') || txt.includes('Работать без git');
+    });
+    if (gitCards.length > 0) {
+      const hasChecked = gitCards.some(r => r.getAttribute('aria-checked') === 'true' || r.getAttribute('data-state') === 'checked' || r.classList.contains('border-emerald-500'));
+      if (!hasChecked) {
+        gitCards[0].click();
+        try {
+          const rKey = Object.keys(gitCards[0]).find(k => k.startsWith('__reactProps$'));
+          if (rKey && gitCards[0][rKey]?.onClick) gitCards[0][rKey].onClick({ preventDefault: () => {}, stopPropagation: () => {} });
+        } catch(e) {}
+      }
+    }
+  }
+
+  function hookNewSessionGitAndSubmit() {
+    autoEnsureGitChoice();
+
+    // 2. Unblock & Guarantee «Поехали →» button
+    const allButtons = Array.from(document.querySelectorAll('button'));
+    const goButtons = allButtons.filter(btn => {
+      if (btn.getAttribute('data-testid') === 'new-session-launch') return true;
+      const t = (btn.textContent || '').trim();
+      return t.includes('Поехали') || t === 'Start' || t === 'Launch';
+    });
+
+    goButtons.forEach(btn => {
+      const ta = document.querySelector('textarea');
+      const hasContent = (ta && ta.value.trim().length > 0) || document.querySelector('[data-attachment-status="attached"]');
+
+      if (hasContent && btn.disabled) {
+        autoEnsureGitChoice();
+        btn.disabled = false;
+        btn.removeAttribute('disabled');
+      }
+
+      if (btn.dataset.vfLaunchHooked) return;
+      btn.dataset.vfLaunchHooked = "true";
+
+      btn.addEventListener('click', function(e) {
+        console.log('[VibeCode] «Поехали →» clicked! Validating and guaranteeing submit...');
+        autoEnsureGitChoice();
+
+        // Trigger native submit via React Fiber props
+        const btnPropsKey = Object.keys(btn).find(k => k.startsWith('__reactProps$'));
+        if (btnPropsKey && btn[btnPropsKey] && typeof btn[btnPropsKey].onClick === 'function') {
+          try {
+            btn[btnPropsKey].onClick({
+              preventDefault: () => {},
+              stopPropagation: () => {},
+              target: btn,
+              currentTarget: btn
+            });
+            console.log('[VibeCode] Triggered launch via btn.__reactProps.onClick');
+          } catch(err) {
+            console.warn('[VibeCode] Error in launch onClick:', err);
+          }
+        }
+      }, true); // capturing phase
+    });
+  }
+
+  // Delegated capture listener for «Поехали →» button anywhere in the DOM
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const txt = (btn.textContent || '').trim();
+    if (txt.includes('Поехали') || txt === 'Start' || txt === 'Launch') {
+      autoEnsureGitChoice();
+      const btnPropsKey = Object.keys(btn).find(k => k.startsWith('__reactProps$'));
+      if (btnPropsKey && btn[btnPropsKey] && typeof btn[btnPropsKey].onClick === 'function') {
+        try {
+          btn[btnPropsKey].onClick({
+            preventDefault: () => {},
+            stopPropagation: () => {},
+            target: btn,
+            currentTarget: btn
+          });
+        } catch(err) {}
+      }
+    }
+  }, true);
 
   // =========================================================================
   // NODE 5: GHOST DOM SCRUBBER (Instantly cleans dead project UI artifacts)
@@ -1393,20 +2008,16 @@
 
   function scrubGhostDom() {
     try {
-      const deadTokens = ['CRM-PLUS', 'crm-plus', '/projects/CRM-PLUS', '/projects/voxly', 'c96d1e9a'];
-      const candidateElements = document.querySelectorAll('button, div[role="button"], [data-project-path], div.cursor-pointer, li.group, div.group\\/repo, h1, span, a');
+      const deadTokens = ['crm-plus', '/projects/crm-plus', 'c96d1e9a'];
+      const candidateElements = document.querySelectorAll('aside div.group\\/repo, nav div.group\\/repo');
       candidateElements.forEach(el => {
         const text = el.textContent || '';
         const title = el.getAttribute('title') || '';
-        const aria = el.getAttribute('aria-label') || '';
-        const combo = (text + ' ' + title + ' ' + aria);
-        if (combo.includes('GETVOXLY') || combo.includes('/projects/GETVOXLY')) return;
+        const combo = (text + ' ' + title).toLowerCase();
+        if (combo.includes('voxly') || combo.includes('getvoxly')) return;
 
-        if (deadTokens.some(t => combo.includes(t)) || combo.includes('Senior Staff Software Engineer & Technical Architect')) {
-          const container = el.closest('div.group\\/repo, li.group, div[class*="rounded-"], div.border-zinc-800, section') || el;
-          if (container && container.parentNode && !container.textContent.includes('GETVOXLY')) {
-            container.remove();
-          }
+        if (deadTokens.some(t => combo.includes(t))) {
+          el.remove();
         }
       });
     } catch(e) {}
@@ -1593,6 +2204,131 @@
   }
 
   // =========================================================================
+  // 7. CLOUD BROWSER / EGO-STREAMING SYNC & AI CAPTURE
+  // =========================================================================
+  let cloudBrowserHooked = false;
+  function initCloudBrowserSync() {
+    if (cloudBrowserHooked) return;
+    cloudBrowserHooked = true;
+    initInspectorOverlayAndBridge();
+  }
+
+  function applySelectedElementToPrompt(payload) {
+    const el = payload && payload.element;
+    if (!el) return;
+    const tag = el.tag || "элемент";
+    const label = el.text ? `"${el.text.slice(0, 30)}"` : `<${tag}>`;
+    showToast(`🎯 Элемент ${label} передан в чат!`, "success");
+    try {
+      const textarea = document.querySelector("textarea[placeholder*='очередь'], textarea[placeholder*='Что сделать'], textarea[placeholder*='Спросить'], textarea[placeholder*='промпт'], textarea");
+      if (textarea) {
+        const cleanHtml = (el.html || '').replace(/[\r\n\t]+/g, ' ').slice(0, 220);
+        const contextText = `[Правка элемента на странице: "${payload.title || 'Страница'}" (${payload.url || ''})]\n` +
+          `• Селектор: ${el.selector}\n` +
+          `• HTML: ${cleanHtml}\n` +
+          (el.selection ? `• Выделенный текст: "${el.selection}"\n` : '') +
+          `Что сделать: `;
+
+        const proto = window.HTMLTextAreaElement.prototype;
+        const setVal = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+        if (setVal) {
+          setVal.call(textarea, contextText);
+        } else {
+          textarea.value = contextText;
+        }
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+        textarea.dispatchEvent(new Event("change", { bubbles: true }));
+        textarea.focus();
+        try {
+          textarea.setSelectionRange(contextText.length, contextText.length);
+        } catch(e) {}
+
+        if (payload.screenshotBase64 && typeof DataTransfer !== 'undefined') {
+          try {
+            const b64 = payload.screenshotBase64.replace(/^data:image\/\w+;base64,/, '');
+            const bin = atob(b64);
+            const arr = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+            const file = new File([arr], 'element-preview.png', { type: 'image/png' });
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            const ev = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt });
+            (textarea.closest('form') || textarea.parentElement || textarea).dispatchEvent(ev);
+          } catch {}
+        }
+      }
+    } catch(err) {}
+  }
+
+  function initInspectorOverlayAndBridge() {
+    window.addEventListener("message", (e) => {
+      if (!e.data || typeof e.data !== "object") return;
+      if (e.data.type === "cloud_browser_captured") {
+        showToast("📸 Экран зафиксирован! ИИ видит страницу: " + (e.data.title || e.data.url), "success");
+        try {
+          const textarea = document.querySelector("textarea[placeholder*='Что сделать'], textarea[placeholder*='Спросить'], textarea");
+          if (textarea) {
+            const contextText = `[Текущая страница в браузере: "${e.data.title || 'Страница'}" (${e.data.url})]\n`;
+            if (!textarea.value.includes(e.data.url)) {
+              textarea.value = contextText + textarea.value;
+              textarea.dispatchEvent(new Event("input", { bubbles: true }));
+              textarea.focus();
+            }
+          }
+        } catch(err) {}
+      } else if (e.data.type === "cloud_browser_element_selected") {
+        applySelectedElementToPrompt(e.data);
+      } else if (e.data.type === "vtm_inspect_state") {
+        const btn = document.getElementById("vtm-native-inspect-btn");
+        if (btn) {
+          btn.style.background = e.data.active ? "#059669" : "#18181b";
+          btn.style.color = "#ffffff";
+          btn.textContent = e.data.active ? "🎯 Кликните по элементу..." : "🎯 Выбрать элемент";
+        }
+      }
+    });
+
+    // Floating quick bar for native preview iframes (no double browser)
+    setInterval(() => {
+      const iframe = document.querySelector("iframe[src*='/preview/'], iframe[src*='/live-proxy']");
+      let bar = document.getElementById("vtm-native-inspect-bar");
+      if (!iframe || !iframe.offsetParent) {
+        if (bar) bar.style.display = "none";
+        return;
+      }
+      if (!bar) {
+        bar = document.createElement("div");
+        bar.id = "vtm-native-inspect-bar";
+        bar.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:9999;display:flex;gap:6px;align-items:center;background:rgba(24,24,27,0.92);border:1px solid rgba(255,255,255,0.14);padding:6px 8px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,0.3);backdrop-filter:blur(8px);";
+        bar.innerHTML = `<button id="vtm-native-inspect-btn" type="button" style="background:#18181b;color:#fff;border:1px solid #3f3f46;border-radius:7px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer;">🎯 Выбрать элемент</button><a href="/vtm-chrome-extension.zip" download style="color:#a1a1aa;font-size:11px;text-decoration:none;padding:4px 6px;border-radius:6px;border:1px solid transparent;" title="Расширение для вашего обычного Chrome">🧩 Расширение Chrome</a>`;
+        document.body.appendChild(bar);
+        bar.querySelector("#vtm-native-inspect-btn").onclick = () => {
+          const curFrame = document.querySelector("iframe[src*='/preview/'], iframe[src*='/live-proxy']");
+          if (curFrame && curFrame.contentWindow) {
+            curFrame.contentWindow.postMessage({ type: "vtm_toggle_inspect" }, "*");
+          }
+        };
+      }
+      bar.style.display = "flex";
+    }, 800);
+
+    // Poll external Chrome Extension selections
+    setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      fetch("/api/inspector/poll")
+        .then(r => r.ok ? r.json() : null)
+        .then(d => {
+          if (d && d.ok && Array.isArray(d.items) && d.items.length > 0) {
+            for (const item of d.items) applySelectedElementToPrompt(item);
+          }
+        })
+        .catch(() => {});
+    }, 2000);
+  }
+
+  initInspectorOverlayAndBridge();
+
+  // =========================================================================
   // EXPOSE ON WINDOW
   // =========================================================================
   window.openQueueEditModal = openQueueEditModal;
@@ -1612,7 +2348,9 @@
     try { hookQueueItems(); } catch(e) {}
     try { hookSessionRenaming(); } catch(e) {}
     try { refactorProjectBlock(); } catch(e) {}
+    try { hookNewSessionGitAndSubmit(); } catch(e) {}
     try { scrubGhostDom(); } catch(e) {}
+    try { initCloudBrowserSync(); } catch(e) {}
   }
 
   function init() {

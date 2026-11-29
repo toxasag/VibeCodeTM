@@ -2210,8 +2210,58 @@
   function initCloudBrowserSync() {
     if (cloudBrowserHooked) return;
     cloudBrowserHooked = true;
+    initInspectorOverlayAndBridge();
+  }
 
-    window.addEventListener("message", function(e) {
+  function applySelectedElementToPrompt(payload) {
+    const el = payload && payload.element;
+    if (!el) return;
+    const tag = el.tag || "элемент";
+    const label = el.text ? `"${el.text.slice(0, 30)}"` : `<${tag}>`;
+    showToast(`🎯 Элемент ${label} передан в чат!`, "success");
+    try {
+      const textarea = document.querySelector("textarea[placeholder*='очередь'], textarea[placeholder*='Что сделать'], textarea[placeholder*='Спросить'], textarea[placeholder*='промпт'], textarea");
+      if (textarea) {
+        const cleanHtml = (el.html || '').replace(/[\r\n\t]+/g, ' ').slice(0, 220);
+        const contextText = `[Правка элемента на странице: "${payload.title || 'Страница'}" (${payload.url || ''})]\n` +
+          `• Селектор: ${el.selector}\n` +
+          `• HTML: ${cleanHtml}\n` +
+          (el.selection ? `• Выделенный текст: "${el.selection}"\n` : '') +
+          `Что сделать: `;
+
+        const proto = window.HTMLTextAreaElement.prototype;
+        const setVal = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+        if (setVal) {
+          setVal.call(textarea, contextText);
+        } else {
+          textarea.value = contextText;
+        }
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+        textarea.dispatchEvent(new Event("change", { bubbles: true }));
+        textarea.focus();
+        try {
+          textarea.setSelectionRange(contextText.length, contextText.length);
+        } catch(e) {}
+
+        if (payload.screenshotBase64 && typeof DataTransfer !== 'undefined') {
+          try {
+            const b64 = payload.screenshotBase64.replace(/^data:image\/\w+;base64,/, '');
+            const bin = atob(b64);
+            const arr = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+            const file = new File([arr], 'element-preview.png', { type: 'image/png' });
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            const ev = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt });
+            (textarea.closest('form') || textarea.parentElement || textarea).dispatchEvent(ev);
+          } catch {}
+        }
+      }
+    } catch(err) {}
+  }
+
+  function initInspectorOverlayAndBridge() {
+    window.addEventListener("message", (e) => {
       if (!e.data || typeof e.data !== "object") return;
       if (e.data.type === "cloud_browser_captured") {
         showToast("📸 Экран зафиксирован! ИИ видит страницу: " + (e.data.title || e.data.url), "success");
@@ -2227,40 +2277,56 @@
           }
         } catch(err) {}
       } else if (e.data.type === "cloud_browser_element_selected") {
-        const el = e.data.element;
-        if (!el) return;
-        const tag = el.tag || "элемент";
-        const label = el.text ? `"${el.text.slice(0, 30)}"` : `<${tag}>`;
-        showToast(`🎯 Элемент ${label} передан в чат!`, "success");
-        try {
-          const textarea = document.querySelector("textarea[placeholder*='очередь'], textarea[placeholder*='Что сделать'], textarea[placeholder*='Спросить'], textarea[placeholder*='промпт'], textarea");
-          if (textarea) {
-            const cleanHtml = (el.html || '').replace(/[\r\n\t]+/g, ' ').slice(0, 220);
-            const contextText = `[Правка элемента на странице: "${e.data.title || 'Страница'}" (${e.data.url})]\n` +
-              `• Селектор: ${el.selector}\n` +
-              `• HTML: ${cleanHtml}\n` +
-              (el.selection ? `• Выделенный текст: "${el.selection}"\n` : '') +
-              `Что сделать: `;
-            
-            // React / Solid prototype value setter
-            const proto = window.HTMLTextAreaElement.prototype;
-            const setVal = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-            if (setVal) {
-              setVal.call(textarea, contextText);
-            } else {
-              textarea.value = contextText;
-            }
-            textarea.dispatchEvent(new Event("input", { bubbles: true }));
-            textarea.dispatchEvent(new Event("change", { bubbles: true }));
-            textarea.focus();
-            try {
-              textarea.setSelectionRange(contextText.length, contextText.length);
-            } catch(e) {}
-          }
-        } catch(err) {}
+        applySelectedElementToPrompt(e.data);
+      } else if (e.data.type === "vtm_inspect_state") {
+        const btn = document.getElementById("vtm-native-inspect-btn");
+        if (btn) {
+          btn.style.background = e.data.active ? "#059669" : "#18181b";
+          btn.style.color = "#ffffff";
+          btn.textContent = e.data.active ? "🎯 Кликните по элементу..." : "🎯 Выбрать элемент";
+        }
       }
     });
+
+    // Floating quick bar for native preview iframes (no double browser)
+    setInterval(() => {
+      const iframe = document.querySelector("iframe[src*='/preview/'], iframe[src*='/live-proxy']");
+      let bar = document.getElementById("vtm-native-inspect-bar");
+      if (!iframe || !iframe.offsetParent) {
+        if (bar) bar.style.display = "none";
+        return;
+      }
+      if (!bar) {
+        bar = document.createElement("div");
+        bar.id = "vtm-native-inspect-bar";
+        bar.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:9999;display:flex;gap:6px;align-items:center;background:rgba(24,24,27,0.92);border:1px solid rgba(255,255,255,0.14);padding:6px 8px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,0.3);backdrop-filter:blur(8px);";
+        bar.innerHTML = `<button id="vtm-native-inspect-btn" type="button" style="background:#18181b;color:#fff;border:1px solid #3f3f46;border-radius:7px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer;">🎯 Выбрать элемент</button><a href="/vtm-chrome-extension.zip" download style="color:#a1a1aa;font-size:11px;text-decoration:none;padding:4px 6px;border-radius:6px;border:1px solid transparent;" title="Расширение для вашего обычного Chrome">🧩 Расширение Chrome</a>`;
+        document.body.appendChild(bar);
+        bar.querySelector("#vtm-native-inspect-btn").onclick = () => {
+          const curFrame = document.querySelector("iframe[src*='/preview/'], iframe[src*='/live-proxy']");
+          if (curFrame && curFrame.contentWindow) {
+            curFrame.contentWindow.postMessage({ type: "vtm_toggle_inspect" }, "*");
+          }
+        };
+      }
+      bar.style.display = "flex";
+    }, 800);
+
+    // Poll external Chrome Extension selections
+    setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      fetch("/api/inspector/poll")
+        .then(r => r.ok ? r.json() : null)
+        .then(d => {
+          if (d && d.ok && Array.isArray(d.items) && d.items.length > 0) {
+            for (const item of d.items) applySelectedElementToPrompt(item);
+          }
+        })
+        .catch(() => {});
+    }, 2000);
   }
+
+  initInspectorOverlayAndBridge();
 
   // =========================================================================
   // EXPOSE ON WINDOW

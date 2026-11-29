@@ -3938,6 +3938,118 @@ ${desc}
     }
 
 
+    // Native Live Preview Reverse Proxy (injects vtm-inspector.js, strips X-Frame-Options)
+    if (url.pathname === '/live-proxy' && req.method === 'GET') {
+        const targetRaw = url.searchParams.get('url') || '';
+        let targetUrl;
+        try {
+            targetUrl = new URL(targetRaw);
+            if (targetUrl.protocol !== 'http:' && targetUrl.protocol !== 'https:') throw new Error('Invalid protocol');
+            const h = targetUrl.hostname.toLowerCase();
+            if (h === '169.254.169.254' || h === 'metadata.google.internal' || h === '127.0.0.1' || h === 'localhost') {
+                res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+                return res.end('Blocked host');
+            }
+        } catch {
+            res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+            return res.end('Invalid url parameter');
+        }
+
+        const mod = targetUrl.protocol === 'https:' ? https : http;
+        const proxyReq = mod.get(targetUrl.href, {
+            headers: {
+                'User-Agent': req.headers['user-agent'] || 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/133.0.0.0 Safari/537.36',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                'Accept-Encoding': 'identity'
+            },
+            timeout: 15000
+        }, (proxyRes) => {
+            if (proxyRes.statusCode >= 300 && proxyRes.statusCode < 400 && proxyRes.headers.location) {
+                try {
+                    const redir = new URL(proxyRes.headers.location, targetUrl.href).href;
+                    res.writeHead(302, { 'Location': '/live-proxy?url=' + encodeURIComponent(redir) });
+                    return res.end();
+                } catch {}
+            }
+            const ct = String(proxyRes.headers['content-type'] || 'text/html; charset=utf-8');
+            const outHeaders = { 'Content-Type': ct, 'Cache-Control': 'no-store' };
+            if (!ct.toLowerCase().includes('text/html')) {
+                res.writeHead(proxyRes.statusCode || 200, outHeaders);
+                return proxyRes.pipe(res);
+            }
+            const chunks = [];
+            let total = 0;
+            proxyRes.on('data', c => {
+                total += c.length;
+                if (total <= 6 * 1024 * 1024) chunks.push(c);
+            });
+            proxyRes.on('end', () => {
+                let html = Buffer.concat(chunks).toString('utf8');
+                const baseTag = `<base href="${targetUrl.origin}/">`;
+                const scriptTag = `<script src="/assets/vtm-inspector.js"></script>`;
+                if (/<head[^>]*>/i.test(html)) {
+                    html = html.replace(/<head([^>]*)>/i, `<head$1>\n${baseTag}`);
+                } else {
+                    html = baseTag + '\n' + html;
+                }
+                if (/<\/body>/i.test(html)) {
+                    html = html.replace(/<\/body>/i, `${scriptTag}\n</body>`);
+                } else {
+                    html += '\n' + scriptTag;
+                }
+                res.writeHead(proxyRes.statusCode || 200, outHeaders);
+                res.end(html);
+            });
+        });
+        proxyReq.on('error', (err) => {
+            if (!res.headersSent) {
+                res.writeHead(502, { 'Content-Type': 'text/html; charset=utf-8' });
+                res.end(`<h3>Не удалось загрузить страницу</h3><p>${err.message}</p><p>Используйте расширение Chrome VibeCode Inspector на внешней вкладке.</p>`);
+            }
+        });
+        return;
+    }
+
+    // Chrome Extension / External Inspector Bridge
+    if (!global.__vtmInspectorQueue) global.__vtmInspectorQueue = [];
+    if (url.pathname === '/api/inspector/push' && req.method === 'POST') {
+        const expectedTok = readEnvValue('VIBECODETM_ACCESS_TOKEN');
+        const sentTok = String(req.headers['x-vtm-token'] || url.searchParams.get('token') || '').trim();
+        if (expectedTok && sentTok && sentTok !== expectedTok) {
+            res.writeHead(401, { 'Content-Type': 'application/json' });
+            return res.end(JSON.stringify({ ok: false, error: 'Invalid x-vtm-token' }));
+        }
+        let body = '';
+        req.on('data', c => { if (body.length < 4 * 1024 * 1024) body += c; });
+        req.on('end', () => {
+            try {
+                const payload = JSON.parse(body || '{}');
+                if (!payload.element) throw new Error('element is required');
+                global.__vtmInspectorQueue.push({
+                    id: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+                    element: payload.element,
+                    url: payload.url || '',
+                    title: payload.title || '',
+                    screenshotBase64: payload.screenshotBase64 || null,
+                    ts: Date.now()
+                });
+                if (global.__vtmInspectorQueue.length > 20) global.__vtmInspectorQueue.shift();
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: true, queued: global.__vtmInspectorQueue.length }));
+            } catch (e) {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: false, error: e.message }));
+            }
+        });
+        return;
+    }
+
+    if (url.pathname === '/api/inspector/poll' && req.method === 'GET') {
+        const items = global.__vtmInspectorQueue.splice(0, global.__vtmInspectorQueue.length);
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        return res.end(JSON.stringify({ ok: true, items }));
+    }
+
 res.writeHead(404);
     res.end();
 });

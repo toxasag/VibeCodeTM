@@ -1,0 +1,940 @@
+<!DOCTYPE html><html lang="ru" class="dark" style="background:#09090b;color-scheme:dark"><head>
+    <style id="vtm-nuke-mobile-burger">
+      #vtm-mobile-toggle, .vtm-mobile-burger, #vtm-mobile-bd, .vtm-mobile-backdrop, #vtm-right-pane-bd, #vtm-btn-close-right-pane {
+        display: none !important;
+        opacity: 0 !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+        width: 0 !important;
+        height: 0 !important;
+        position: absolute !important;
+        left: -9999px !important;
+        z-index: -9999 !important;
+      }
+
+      /* Hide upload zip button in mobile & tablet sidebar */
+      @media (max-width: 1024px) {
+        #vtm-sidebar-upload-btn,
+        .vtm-sidebar-upload-btn {
+          display: none !important;
+          visibility: hidden !important;
+          pointer-events: none !important;
+          height: 0 !important;
+          width: 0 !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          overflow: hidden !important;
+        }
+      }
+    
+      /* --- 1. PROJECT SIDEBAR ACTIONS (...) --- */
+      .group\/repo {
+        position: relative !important;
+      }
+      .group\/repo span.absolute > button:not(.vtm-project-menu-btn) {
+        display: none !important;
+      }
+      .vtm-project-menu-btn {
+        display: inline-flex !important;
+        width: 22px !important;
+        height: 22px !important;
+        align-items: center !important;
+        justify-content: center !important;
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        border-radius: 4px !important;
+        color: #71717a !important;
+        cursor: pointer !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+        visibility: hidden !important;
+        transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease !important;
+      }
+      .group\/repo:hover .vtm-project-menu-btn,
+      .group\/repo:focus-within .vtm-project-menu-btn,
+      .vtm-project-menu-btn.active {
+        opacity: 1 !important;
+        pointer-events: auto !important;
+        visibility: visible !important;
+      }
+      .vtm-project-menu-btn:hover {
+        background: rgba(0, 0, 0, 0.07) !important;
+        color: #18181b !important;
+      }
+      :root.dark .vtm-project-menu-btn,
+      .dark .vtm-project-menu-btn {
+        color: #a1a1aa !important;
+      }
+      :root.dark .vtm-project-menu-btn:hover,
+      .dark .vtm-project-menu-btn:hover {
+        background: rgba(255, 255, 255, 0.1) !important;
+        color: #ffffff !important;
+      }
+
+      /* --- 2. SESSION CARDS (li.group) ---
+         Matches https://vibecode.team-big.ru/ (media_1792574440341.png)
+      */
+      li.group,
+      li[class*="group"],
+      li:has(button) {
+        position: relative !important;
+      }
+
+      /* Unhovered state: title takes FULL width of card (no 64px padding truncation) */
+      li.group > button,
+      li[class*="group"] > button {
+        padding-right: 10px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        transition: padding-right 0.15s ease !important;
+      }
+      li.group > button span.truncate,
+      li.group > button span[class*="truncate"],
+      li.group > button > div:first-child > span:first-child {
+        max-width: 100% !important;
+        display: block !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+      }
+
+      /* Hovered state: reserve space for 3 compact ghost icons [⋮] [📌] [📥] (~70px) */
+      li.group:hover > button,
+      li[class*="group"]:hover > button {
+        padding-right: 106px !important;
+      }
+
+      /* Action buttons container:
+         - Invisible by default (opacity: 0, pointer-events: none, visibility: hidden)
+         - Appears ONLY ON HOVER
+      */
+      li.group > span.absolute,
+      li.group > div.absolute,
+      li[class*="group"] > span.absolute,
+      li[class*="group"] > div.absolute {
+        right: 6px !important;
+        top: 50% !important;
+        transform: translateY(-50%) !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 2px !important;
+        z-index: 25 !important;
+        padding: 2px 4px !important;
+        border-radius: 6px !important;
+        background: transparent !important;
+        opacity: 0 !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+        transition: opacity 0.15s ease, visibility 0.15s ease !important;
+      }
+
+      li.group:hover > span.absolute,
+      li.group:focus-within > span.absolute,
+      li.group:hover > div.absolute,
+      li.group:focus-within > div.absolute,
+      li[class*="group"]:hover > span.absolute,
+      li[class*="group"]:focus-within > span.absolute,
+      li[class*="group"]:hover > div.absolute,
+      li[class*="group"]:focus-within > div.absolute {
+        opacity: 1 !important;
+        visibility: visible !important;
+        pointer-events: auto !important;
+        background: #f4f4f5 !important;
+      }
+      :root.dark li.group:hover > span.absolute,
+      :root.dark li.group:hover > div.absolute,
+      .dark li.group:hover > span.absolute,
+      .dark li.group:hover > div.absolute {
+        background: #27272a !important;
+      }
+
+      /* Mobile Touch & Pinned Sessions (< 1024px) */
+      @media (max-width: 1024px) {
+        li.group > span.absolute,
+        li.group > div.absolute,
+        li[class*="group"] > span.absolute,
+        li[class*="group"] > div.absolute,
+        li.group:not(:hover):not(:focus-within) > span.absolute,
+        li.group:not(:hover):not(:focus-within) > div.absolute,
+        li[class*="group"]:not(:hover):not(:focus-within) > span.absolute,
+        li[class*="group"]:not(:hover):not(:focus-within) > div.absolute {
+          opacity: 0.95 !important;
+          visibility: visible !important;
+          pointer-events: auto !important;
+          background: rgba(255, 255, 255, 0.95) !important; border: 1px solid #e4e4e7 !important;
+          backdrop-filter: blur(4px) !important;
+        }
+        :root.dark li.group > span.absolute,
+        :root.dark li.group > div.absolute,
+        html.dark li.group > span.absolute,
+        html.dark li.group > div.absolute,
+        .dark li.group > span.absolute,
+        .dark li.group > div.absolute,
+        :root.dark li.group:not(:hover):not(:focus-within) > span.absolute,
+        html.dark li.group:not(:hover):not(:focus-within) > span.absolute,
+        .dark li.group:not(:hover):not(:focus-within) > span.absolute {
+          background: rgba(39, 39, 42, 0.95) !important;
+          border-color: rgba(255, 255, 255, 0.12) !important;
+        }
+        li.group > button,
+        li[class*="group"] > button {
+          padding-right: 106px !important;
+        }
+        }
+
+      /* Ghost styling for session buttons: [⋮] [📌] [📥] */
+      .vtm-session-menu-btn,
+      .vtm-session-archive-btn,
+      li.group span.absolute button,
+      li.group div.absolute button,
+      li[class*="group"] span.absolute button,
+      li[class*="group"] div.absolute button {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 22px !important;
+        height: 22px !important;
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        border-radius: 4px !important;
+        padding: 0 !important;
+        color: #71717a !important;
+        cursor: pointer !important;
+        transition: background 0.12s ease, color 0.12s ease !important;
+      }
+      .vtm-session-menu-btn:hover,
+      .vtm-session-archive-btn:hover,
+      li.group span.absolute button:hover,
+      li.group div.absolute button:hover,
+      li[class*="group"] span.absolute button:hover,
+      li[class*="group"] div.absolute button:hover {
+        background: rgba(0, 0, 0, 0.08) !important;
+        color: #18181b !important;
+      }
+      :root.dark .vtm-session-menu-btn,
+      :root.dark .vtm-session-archive-btn,
+      :root.dark li.group span.absolute button,
+      :root.dark li.group div.absolute button,
+      .dark .vtm-session-menu-btn,
+      .dark .vtm-session-archive-btn,
+      .dark li.group span.absolute button,
+      .dark li.group div.absolute button {
+        color: #a1a1aa !important;
+      }
+      :root.dark .vtm-session-menu-btn:hover,
+      :root.dark .vtm-session-archive-btn:hover,
+      :root.dark li.group span.absolute button:hover,
+      :root.dark li.group div.absolute button:hover,
+      .dark .vtm-session-menu-btn:hover,
+      .dark .vtm-session-archive-btn:hover,
+      .dark li.group span.absolute button:hover,
+      .dark li.group div.absolute button:hover {
+        background: rgba(255, 255, 255, 0.12) !important;
+        color: #ffffff !important;
+      }
+
+      /* User Prompt Card: distinct blue outline & subtle ambient glow */
+      .vtm-user-prompt,
+      div.vtm-user-prompt {
+        border: 1.5px solid #3b82f6 !important;
+        box-shadow: 0 0 14px rgba(59, 130, 246, 0.18) !important;
+      }
+      :root.dark .vtm-user-prompt,
+      .dark .vtm-user-prompt {
+        border: 1.5px solid #3b82f6 !important;
+        box-shadow: 0 0 16px rgba(59, 130, 246, 0.22) !important;
+      }
+      .vtm-prompt-ts {
+        color: #93c5fd !important;
+        font-size: 11px !important;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+      }
+
+      /* Floating session hover card (matches vibecode.team-big.ru) */
+      #vtm-session-hover-card { display: none !important; }
+      .vtm-session-hover-card {
+        background: #ffffff !important;
+        border: 1px solid #e4e4e7 !important;
+        border-radius: 12px !important;
+        padding: 12px 14px !important;
+        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.03) !important;
+        font-family: inherit !important;
+      }
+      :root.dark .vtm-session-hover-card,
+      .dark #vtm-session-hover-card { display: none !important; }
+      .vtm-session-hover-card {
+        background: #18181b !important;
+        border-color: #27272a !important;
+        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4), 0 8px 10px -6px rgba(0, 0, 0, 0.3) !important;
+      }
+      .vtm-shc-inner {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 5px !important;
+      }
+      .vtm-shc-title {
+        font-size: 13.5px !important;
+        font-weight: 600 !important;
+        line-height: 1.35 !important;
+        color: #09090b !important;
+        margin-bottom: 6px !important;
+        word-break: break-word !important;
+      }
+      :root.dark .vtm-shc-title,
+      .dark .vtm-shc-title {
+        color: #f4f4f5 !important;
+      }
+      .vtm-shc-row {
+        display: flex !important;
+        align-items: center !important;
+        gap: 7px !important;
+        font-size: 12px !important;
+        color: #71717a !important;
+      }
+      :root.dark .vtm-shc-row,
+      .dark .vtm-shc-row {
+        color: #a1a1aa !important;
+      }
+      .vtm-shc-proj {
+        font-weight: 500 !important;
+        color: #52525b !important;
+      }
+      :root.dark .vtm-shc-proj,
+      .dark .vtm-shc-proj {
+        color: #d4d4d8 !important;
+      }
+      .vtm-shc-val {
+        color: #71717a !important;
+      }
+      :root.dark .vtm-shc-val,
+      .dark .vtm-shc-val {
+        color: #a1a1aa !important;
+      }
+
+    </style>
+    <script id="vtm-nuke-mobile-script">
+      (function() {
+        function nuke() {
+          var b = document.getElementById("vtm-mobile-toggle");
+          if (b) b.remove();
+          var bd = document.getElementById("vtm-mobile-bd");
+          if (bd) bd.remove();
+          var rbd = document.getElementById("vtm-right-pane-bd");
+          if (rbd) rbd.remove();
+          document.querySelectorAll("#vtm-mobile-toggle, .vtm-mobile-burger, #vtm-mobile-bd, .vtm-mobile-backdrop, #vtm-right-pane-bd, #vtm-btn-close-right-pane").forEach(function(el) {
+            el.remove();
+          });
+        }
+        nuke();
+        setInterval(nuke, 100);
+      })();
+    </script>
+
+    <script src="/assets/voice-polish.js?v=200"></script>
+    <script src="/assets/skills-assistant.js?v=386"></script>
+    <script src="/assets/vibecode-enhancements.js?v=386"></script>
+
+            <script>
+      (function() {
+        try {
+          var token = 'REPLACE_ON_INSTALL_WITH_VIBECODETM_ACCESS_TOKEN';
+          var cur = localStorage.getItem('vibecodetm.backendUrl');
+          if (!cur || cur.indexOf('127.0.0.1') !== -1 || cur.indexOf('localhost') !== -1) {
+            localStorage.setItem('vibecodetm.backendUrl', (window.location.protocol + '//' + window.location.host));
+          }
+          var host = window.location.host;
+          localStorage.setItem('vibecodetm.token.' + host, token);
+          localStorage.setItem('vibecodetm.token.127.0.0.1:4820', token);
+          localStorage.setItem('vibecodetm.token.localhost:4820', token);
+          localStorage.setItem('vibecodetm.token', token);
+        } catch(e) {}
+
+        var origFetch = window.fetch;
+        window.fetch = function(url, options) {
+          if (typeof url === 'string') {
+            url = url.replace(/^https?:\/\/(127\.0\.0\.1|localhost):4820/, (window.location.protocol + '//' + window.location.host));
+          } else if (url && url.url) {
+            url = new Request(url.url.replace(/^https?:\/\/(127\.0\.0\.1|localhost):4820/, (window.location.protocol + '//' + window.location.host)), url);
+          }
+          return origFetch.call(this, url, options);
+        };
+
+        var origXHR = XMLHttpRequest.prototype.open;
+        XMLHttpRequest.prototype.open = function(method, url) {
+          if (typeof url === 'string') {
+            url = url.replace(/^https?:\/\/(127\.0\.0\.1|localhost):4820/, (window.location.protocol + '//' + window.location.host));
+          }
+          var args = Array.prototype.slice.call(arguments);
+          args[1] = url;
+          return origXHR.apply(this, args);
+        };
+      })();
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>VibeCode Team-Big</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
+    <link rel="shortcut icon" href="/favicon.ico">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <script>
+      (function () {
+        var text = (navigator.platform || "") + " " + (navigator.userAgent || "");
+        document.documentElement.dataset.platform = /mac/i.test(text)
+          ? "mac"
+          : /win/i.test(text)
+            ? "windows"
+            : /linux/i.test(text)
+              ? "linux"
+              : "other";
+      })();
+    </script>
+    <script type="module" crossorigin="" src="/assets/app-bundle-v200.js?v=382"></script>
+    <link rel="stylesheet" crossorigin="" href="/assets/index-Dy3byJtd.css?v=200">
+      <style id="vtm-slash-menu-scroll">
+      /* Fix slash command popup menu scrolling, constraint and visible scrollbar */
+      .vtm-reveal[role="listbox"],
+      div.vtm-reveal.absolute.bottom-full,
+      .vtm-slash-popover {
+        max-height: min(420px, 55vh) !important;
+        max-width: 680px !important;
+        width: min(680px, 92vw) !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        scrollbar-width: thin !important;
+        scrollbar-color: #71717a #18181b !important;
+        -webkit-overflow-scrolling: touch !important;
+      }
+
+      /* Webkit custom scrollbar */
+      .vtm-reveal[role="listbox"]::-webkit-scrollbar,
+      div.vtm-reveal.absolute.bottom-full::-webkit-scrollbar,
+      .vtm-slash-popover::-webkit-scrollbar {
+        width: 8px !important;
+        display: block !important;
+      }
+
+      .vtm-reveal[role="listbox"]::-webkit-scrollbar-track,
+      div.vtm-reveal.absolute.bottom-full::-webkit-scrollbar-track,
+      .vtm-slash-popover::-webkit-scrollbar-track {
+        background: #18181b !important;
+        border-radius: 4px !important;
+      }
+
+      .vtm-reveal[role="listbox"]::-webkit-scrollbar-thumb,
+      div.vtm-reveal.absolute.bottom-full::-webkit-scrollbar-thumb,
+      .vtm-slash-popover::-webkit-scrollbar-thumb {
+        background: #71717a !important;
+        border-radius: 4px !important;
+        border: 1px solid #27272a !important;
+      }
+
+      .vtm-reveal[role="listbox"]::-webkit-scrollbar-thumb:hover,
+      div.vtm-reveal.absolute.bottom-full::-webkit-scrollbar-thumb:hover,
+      .vtm-slash-popover::-webkit-scrollbar-thumb:hover {
+        background: #a1a1aa !important;
+      }
+    </style>
+          <style id="vtm-sidebar-layout-fix">
+      /* ==========================================================================
+         VIBECODE NATIVE SIDEBAR STYLING (MATCHES https://vibecode.team-big.ru/)
+         - Zero black boxes / zero hardcoded dark borders on light canvas
+         - Action buttons appear ONLY on row hover (Должно появляться при наведении)
+         - Title text cleanly truncated so buttons never overlap text
+         ========================================================================== */
+
+      /* --- 1. PROJECT ROWS (.group/repo) --- */
+      .group\/repo {
+        position: relative !important;
+      }
+      /* Reserve space on right for counter and hover menu button */
+      .group\/repo > button {
+        padding-right: 10px !important;
+        box-sizing: border-box !important;
+      }
+      .group\/repo:hover > button,
+      .group\/repo:focus-within > button {
+        padding-right: 36px !important;
+      }
+      .group\/repo > button span.truncate,
+      .group\/repo > button span[class*="truncate"] {
+        max-width: 100% !important;
+        display: inline-block !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+      }
+      .group\/repo span.absolute.right-1,
+      .group\/repo span.absolute {
+        right: 8px !important;
+        top: 50% !important;
+        transform: translateY(-50%) !important;
+        display: flex !important;
+        align-items: center !important;
+        z-index: 20 !important;
+      }
+      /* Hide native single-action buttons in project row; use unified ... menu */
+      .group\/repo span.absolute > button:not(.vtm-project-menu-btn) {
+        display: none !important;
+      }
+
+      /* Unified "..." menu button:
+         - Invisible by default (opacity: 0, pointer-events: none, visibility: hidden)
+         - Appears ONLY on hover over .group/repo or when menu is active
+         - Clean native ghost button styling (no black background, no border) */
+      .vtm-project-menu-btn {
+        display: inline-flex !important;
+        width: 22px !important;
+        height: 22px !important;
+        align-items: center !important;
+        justify-content: center !important;
+        border-radius: 4px !important;
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        color: #71717a !important; /* zinc-500 */
+        cursor: pointer !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+        visibility: hidden !important;
+        transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease !important;
+      }
+      /* APPEAR ONLY ON HOVER OR ACTIVE */
+      .group\/repo:hover .vtm-project-menu-btn,
+      .group\/repo:focus-within .vtm-project-menu-btn,
+      .vtm-project-menu-btn.active {
+        opacity: 1 !important;
+        pointer-events: auto !important;
+        visibility: visible !important;
+      }
+      .vtm-project-menu-btn:hover {
+        background: rgba(0, 0, 0, 0.07) !important;
+        color: #18181b !important;
+      }
+      :root.dark .vtm-project-menu-btn,
+      .dark .vtm-project-menu-btn {
+        color: #a1a1aa !important;
+      }
+      :root.dark .vtm-project-menu-btn:hover,
+      .dark .vtm-project-menu-btn:hover {
+        background: rgba(255, 255, 255, 0.1) !important;
+        color: #ffffff !important;
+      }
+
+      /* --- 2. SESSION CARDS (li.group) --- */
+      li.group,
+      li[class*="group"],
+      li:has(button) {
+        position: relative !important;
+      }
+      /* --- SESSION CARD TITLE (FULL WIDTH UNHOVERED) ---
+         Matches https://vibecode.team-big.ru/ (media_1792574440341.png)
+         - Unhovered: shows full length across card up to the timestamp, 0 artificial restrictions
+         - Subtitle: also full length across card */
+      li.group > button,
+      li > button[class*="text-zinc"],
+      li > button[class*="group"] {
+        padding-right: 10px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+      }
+      li.group > button span.truncate,
+      li.group > button span[class*="truncate"],
+      li > button span.truncate,
+      li > button span[class*="truncate"],
+      li > button > div:first-child > span:first-child {
+        max-width: 100% !important;
+        display: block !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+      }
+      li.group > button p,
+      li.group > button div.text-xs,
+      li.group > button span.text-xs {
+        max-width: 100% !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+      }
+
+      /* Session action buttons container:
+         - Invisible by default (opacity: 0, pointer-events: none, visibility: hidden)
+         - Appears ONLY ON HOVER of the card (Должно появляться при наведении) */
+      li.group:not(:hover):not(:focus-within) > span.absolute,
+      li.group:not(:hover):not(:focus-within) > div.absolute,
+      li[class*="group"]:not(:hover):not(:focus-within) > span.absolute,
+      li[class*="group"]:not(:hover):not(:focus-within) > div.absolute {
+        opacity: 0 !important;
+        pointer-events: none !important;
+        visibility: hidden !important;
+      }
+      li.group:hover > span.absolute,
+      li.group:focus-within > span.absolute,
+      li.group:hover > div.absolute,
+      li.group:focus-within > div.absolute,
+      li[class*="group"]:hover > span.absolute,
+      li[class*="group"]:focus-within > span.absolute,
+      li[class*="group"]:hover > div.absolute,
+      li[class*="group"]:focus-within > div.absolute {
+        opacity: 1 !important;
+        pointer-events: auto !important;
+        visibility: visible !important;
+      }
+
+      /* Position session action buttons in dedicated right zone */
+      li.group > span.absolute,
+      li.group > div.absolute,
+      li[class*="group"] > span.absolute,
+      li[class*="group"] > div.absolute {
+        right: 6px !important;
+        top: 50% !important;
+        transform: translateY(-50%) !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 2px !important;
+        z-index: 25 !important;
+        padding: 2px 4px !important;
+        border-radius: 6px !important;
+        background: #f4f4f5 !important;
+        box-shadow: -4px 0 8px rgba(244, 244, 245, 0.95) !important;
+        transition: opacity 0.15s ease !important;
+      }
+      :root.dark li.group > span.absolute,
+      :root.dark li.group > div.absolute,
+      .dark li.group > span.absolute,
+      .dark li.group > div.absolute {
+        background: #27272a !important;
+        box-shadow: -4px 0 8px rgba(39, 39, 42, 0.95) !important;
+      }
+
+      /* Floating session hover statistics popover (matches https://vibecode.team-big.ru/ and media_1792574440341.png) */
+      #vtm-session-hover-card { display: none !important; }
+      .vtm-session-hover-card {
+        background: #ffffff !important;
+        border: 1px solid #e4e4e7 !important;
+        border-radius: 12px !important;
+        padding: 12px 14px !important;
+        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.03) !important;
+        font-family: inherit !important;
+      }
+      :root.dark .vtm-session-hover-card,
+      .dark #vtm-session-hover-card { display: none !important; }
+      .vtm-session-hover-card {
+        background: #18181b !important;
+        border-color: #27272a !important;
+        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4), 0 8px 10px -6px rgba(0, 0, 0, 0.3) !important;
+      }
+      .vtm-shc-inner {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 5px !important;
+      }
+      .vtm-shc-title {
+        font-size: 13.5px !important;
+        font-weight: 600 !important;
+        line-height: 1.35 !important;
+        color: #09090b !important;
+        margin-bottom: 6px !important;
+        word-break: break-word !important;
+      }
+      :root.dark .vtm-shc-title,
+      .dark .vtm-shc-title {
+        color: #f4f4f5 !important;
+      }
+      .vtm-shc-row {
+        display: flex !important;
+        align-items: center !important;
+        gap: 7px !important;
+        font-size: 12px !important;
+        color: #71717a !important;
+      }
+      :root.dark .vtm-shc-row,
+      .dark .vtm-shc-row {
+        color: #a1a1aa !important;
+      }
+      .vtm-shc-proj {
+        font-weight: 500 !important;
+        color: #52525b !important;
+      }
+      :root.dark .vtm-shc-proj,
+      .dark .vtm-shc-proj {
+        color: #d4d4d8 !important;
+      }
+      .vtm-shc-val {
+        color: #71717a !important;
+      }
+      :root.dark .vtm-shc-val,
+      .dark .vtm-shc-val {
+        color: #a1a1aa !important;
+      }
+
+      /* Native ghost styling for session card action buttons:
+         - NO BLACK BOXES! Transparent background, no solid dark borders
+         - Subtle hover pill background matching theme */
+      li.group span.absolute button,
+      li.group div.absolute button,
+      li[class*="group"] span.absolute button,
+      li[class*="group"] div.absolute button {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        border-radius: 4px !important;
+        padding: 3px !important;
+        color: #71717a !important; /* zinc-500 */
+        cursor: pointer !important;
+        transition: background 0.12s ease, color 0.12s ease !important;
+      }
+      li.group span.absolute button:hover,
+      li.group div.absolute button:hover,
+      li[class*="group"] span.absolute button:hover,
+      li[class*="group"] div.absolute button:hover {
+        background: rgba(0, 0, 0, 0.07) !important;
+        color: #18181b !important;
+      }
+      :root.dark li.group span.absolute button,
+      :root.dark li.group div.absolute button,
+      .dark li.group span.absolute button,
+      .dark li.group div.absolute button {
+        color: #a1a1aa !important;
+      }
+      :root.dark li.group span.absolute button:hover,
+      :root.dark li.group div.absolute button:hover,
+      .dark li.group span.absolute button:hover,
+      .dark li.group div.absolute button:hover {
+        background: rgba(255, 255, 255, 0.1) !important;
+        color: #ffffff !important;
+      }
+      /* VibeCode Adaptive Brand Logo: White on Black, Black on White */
+      .vtm-logo-dark { display: block !important; }
+      .vtm-logo-light { display: none !important; }
+      :root:not(.dark) .vtm-logo-dark,
+      html:not(.dark) .vtm-logo-dark,
+      .light .vtm-logo-dark {
+        display: none !important;
+      }
+      :root:not(.dark) .vtm-logo-light,
+      html:not(.dark) .vtm-logo-light,
+      .light .vtm-logo-light {
+        display: block !important;
+      }
+      :root:not(.dark) .vtm-brand-text,
+      .light .vtm-brand-text {
+        color: #09090b !important;
+      }
+
+      /* Mobile Touch & Pinned Sessions (< 1024px) */
+      @media (max-width: 1024px) {
+        li.group > span.absolute,
+        li.group > div.absolute,
+        li[class*=group] > span.absolute,
+        li[class*=group] > div.absolute,
+        li.group:not(:hover):not(:focus-within) > span.absolute,
+        li.group:not(:hover):not(:focus-within) > div.absolute,
+        li[class*=group]:not(:hover):not(:focus-within) > span.absolute,
+        li[class*=group]:not(:hover):not(:focus-within) > div.absolute {
+          opacity: 0.95 !important;
+          visibility: visible !important;
+          pointer-events: auto !important;
+          background: rgba(255, 255, 255, 0.95) !important; border: 1px solid #e4e4e7 !important;
+          backdrop-filter: blur(4px) !important;
+        }
+        :root.dark li.group > span.absolute,
+        :root.dark li.group > div.absolute,
+        html.dark li.group > span.absolute,
+        html.dark li.group > div.absolute,
+        .dark li.group > span.absolute,
+        .dark li.group > div.absolute,
+        :root.dark li.group:not(:hover):not(:focus-within) > span.absolute,
+        html.dark li.group:not(:hover):not(:focus-within) > span.absolute,
+        .dark li.group:not(:hover):not(:focus-within) > span.absolute {
+          background: rgba(39, 39, 42, 0.95) !important;
+          border-color: rgba(255, 255, 255, 0.12) !important;
+        }
+        li.group > button,
+        li[class*=group] > button {
+          padding-right: 106px !important;
+        }
+        aside .min-h-0.flex-1.overflow-y-auto section,
+        .vtm-pinned-section {
+          position: static !important;
+          top: auto !important;
+          z-index: auto !important;
+        }
+      }
+    </style>
+<style id="vtm-agy-pool-styles">
+      /* Antigravity Google Pool — Native VibeCode Team-Big light/dark design */
+      .vtm-agy-pool-section { margin-top: 24px; }
+      .vtm-agy-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+      .vtm-agy-title { font-size: 14px; font-weight: 600; color: #18181b; margin: 0; }
+      .vtm-agy-subtitle { font-size: 12px; color: #71717a; margin: 2px 0 0 0; line-height: 1.5; }
+      .vtm-agy-header-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+      .vtm-agy-btn-primary { background: #059669; color: #ffffff; border: 1px solid #059669; border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; transition: background 0.15s; }
+      .vtm-agy-btn-primary:hover { background: #10b981; }
+      .vtm-agy-btn-warn { background: #d97706; color: #ffffff; border: none; border-radius: 5px; padding: 4px 10px; font-size: 11px; font-weight: 600; cursor: pointer; }
+      .vtm-agy-btn-err { background: #ef4444; color: #ffffff; border: none; border-radius: 4px; padding: 3px 8px; font-size: 11px; font-weight: 500; cursor: pointer; }
+      .vtm-agy-card { background: #ffffff; border: 1px solid #e4e4e7; border-radius: 10px; padding: 14px; }
+      .vtm-agy-cli-row { background: #fafafa; border: 1px solid #e4e4e7; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 12px; color: #18181b; }
+      .vtm-agy-cli-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .vtm-agy-cli-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .vtm-agy-cli-update { margin-top: 8px; padding-top: 8px; border-top: 1px solid #e4e4e7; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .vtm-agy-warn-text { color: #b45309; font-weight: 600; }
+      .vtm-agy-muted { color: #71717a; font-size: 11px; }
+      .vtm-agy-badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 600; }
+      .vtm-agy-badge--ok { background: rgba(16, 185, 129, 0.12); color: #047857; border: 1px solid rgba(16, 185, 129, 0.28); }
+      .vtm-agy-badge--err { background: rgba(239, 68, 68, 0.12); color: #b91c1c; border: 1px solid rgba(239, 68, 68, 0.25); }
+      .vtm-agy-badge--neutral { background: #f4f4f5; color: #52525b; border: 1px solid #e4e4e7; }
+      .vtm-agy-badge--v4 { background: rgba(139, 92, 246, 0.12); color: #6d28d9; border: 1px solid rgba(139, 92, 246, 0.25); }
+      .vtm-agy-alert { background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.35); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 12px; color: #991b1b; }
+      .vtm-agy-alert-title { font-weight: 600; margin-bottom: 4px; }
+      .vtm-agy-alert-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+      .vtm-agy-slots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+      .vtm-agy-slot { background: #fafafa; border: 1px solid #e4e4e7; border-radius: 8px; padding: 10px 12px; font-size: 12px; }
+      .vtm-agy-slot--active { background: rgba(16, 185, 129, 0.06); border-color: rgba(16, 185, 129, 0.45); }
+      .vtm-agy-slot--err { background: rgba(239, 68, 68, 0.05); border-color: rgba(239, 68, 68, 0.4); }
+      .vtm-agy-slot-head { display: flex; justify-content: space-between; align-items: center; gap: 4px; flex-wrap: wrap; margin-bottom: 5px; }
+      .vtm-agy-slot-num { font-weight: 600; color: #71717a; }
+      .vtm-agy-slot-num.is-filled { color: #18181b; }
+      .vtm-agy-slot-badges { display: flex; gap: 4px; flex-wrap: wrap; }
+      .vtm-agy-slot-email { font-size: 11px; color: #71717a; word-break: break-all; margin-bottom: 8px; }
+      .vtm-agy-slot-email.is-filled { color: #059669; font-weight: 500; }
+      .vtm-agy-slot-email.is-err { color: #dc2626; }
+      .vtm-agy-slot-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+      .vtm-agy-modal-slot { display:flex; align-items:center; justify-content:space-between; background:#fafafa; padding:10px 14px; border-radius:8px; border:1px solid #e4e4e7; }
+      .vtm-agy-modal-label { font-size:13px; color:#52525b; font-weight:500; }
+      .vtm-agy-modal-num { background:#ffffff; border:1px solid #d4d4d8; color:#18181b; padding:6px 10px; border-radius:6px; width:70px; text-align:center; font-weight:600; }
+      .vtm-agy-modal-sep { border-top:1px solid #e4e4e7; padding-top:12px; }
+      .vtm-agy-modal-input { background:#ffffff; border:1px solid #d4d4d8; color:#18181b; padding:6px 10px; border-radius:6px; font-size:11px; }
+      html:not(.dark) .vtm-modal-content { background:#ffffff !important; border-color:#e4e4e7 !important; color:#18181b !important; }
+      html:not(.dark) .vtm-modal-header, html:not(.dark) .vtm-modal-footer { border-color:#e4e4e7 !important; }
+      :root.dark .vtm-agy-title, .dark .vtm-agy-title { color: #e4e4e7; }
+      :root.dark .vtm-agy-subtitle, .dark .vtm-agy-subtitle, :root.dark .vtm-agy-muted, .dark .vtm-agy-muted { color: #a1a1aa; }
+      :root.dark .vtm-agy-card, .dark .vtm-agy-card { background: rgba(24, 24, 27, 0.72); border-color: rgba(255, 255, 255, 0.1); }
+      :root.dark .vtm-agy-cli-row, .dark .vtm-agy-cli-row { background: rgba(9, 9, 11, 0.55); border-color: rgba(255, 255, 255, 0.1); color: #e4e4e7; }
+      :root.dark .vtm-agy-cli-update, .dark .vtm-agy-cli-update { border-top-color: rgba(255, 255, 255, 0.1); }
+      :root.dark .vtm-agy-badge--ok, .dark .vtm-agy-badge--ok { color: #34d399; }
+      :root.dark .vtm-agy-badge--err, .dark .vtm-agy-badge--err { color: #fca5a5; }
+      :root.dark .vtm-agy-badge--neutral, .dark .vtm-agy-badge--neutral { background: rgba(255, 255, 255, 0.06); color: #d4d4d8; border-color: rgba(255, 255, 255, 0.12); }
+      :root.dark .vtm-agy-badge--v4, .dark .vtm-agy-badge--v4 { color: #c4b5fd; }
+      :root.dark .vtm-agy-alert, .dark .vtm-agy-alert { color: #fecaca; }
+      :root.dark .vtm-agy-slot, .dark .vtm-agy-slot { background: rgba(39, 39, 42, 0.55); border-color: rgba(255, 255, 255, 0.1); }
+      :root.dark .vtm-agy-slot--active, .dark .vtm-agy-slot--active { background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.45); }
+      :root.dark .vtm-agy-slot-num.is-filled, .dark .vtm-agy-slot-num.is-filled { color: #f4f4f5; }
+      :root.dark .vtm-agy-slot-email.is-filled, .dark .vtm-agy-slot-email.is-filled { color: #38bdf8; }
+      :root.dark .vtm-agy-warn-text, .dark .vtm-agy-warn-text { color: #fbbf24; }
+      :root.dark .vtm-agy-modal-slot, .dark .vtm-agy-modal-slot { background:#0f172a; border-color:#334155; }
+      :root.dark .vtm-agy-modal-label, .dark .vtm-agy-modal-label { color:#94a3b8; }
+      :root.dark .vtm-agy-modal-num, .dark .vtm-agy-modal-num { background:#1e293b; border-color:#475569; color:#fff; }
+      :root.dark .vtm-agy-modal-sep, .dark .vtm-agy-modal-sep { border-top-color:#1e293b; }
+      :root.dark .vtm-agy-modal-input, .dark .vtm-agy-modal-input { background:#0f172a; border-color:#334155; color:#fff; }
+
+</style>
+
+<style id="vtm-mobile-settings-fix">
+@media (max-width: 768px) {
+  .max-w-5xl {
+    padding: 14px 12px 28px !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  .max-w-5xl > div:first-child {
+    padding-left: 38px !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+  .max-w-5xl .mt-7.flex {
+    flex-direction: column !important;
+    gap: 14px !important;
+    margin-top: 14px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  .max-w-5xl nav.w-52 {
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    padding-bottom: 10px !important;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.22) !important;
+  }
+  .max-w-5xl nav.w-52 > div.mt-4 {
+    margin-top: 10px !important;
+  }
+  .max-w-5xl nav.w-52 ul {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    margin-top: 6px !important;
+  }
+  .max-w-5xl nav.w-52 ul > li {
+    margin-top: 0 !important;
+  }
+  .max-w-5xl nav.w-52 .vtm-nav-item {
+    width: auto !important;
+    min-height: 36px !important;
+    padding: 6px 10px !important;
+    font-size: 12.5px !important;
+    border-radius: 8px !important;
+    border: 1px solid rgba(128, 128, 128, 0.22) !important;
+  }
+  .max-w-5xl .vtm-panel-swap {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    flex: none !important;
+    overflow-x: hidden !important;
+  }
+  .max-w-5xl .vtm-panel-swap section {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  .max-w-5xl .vtm-panel-swap .flex.items-center.justify-between,
+  .max-w-5xl .vtm-panel-swap .flex.justify-between {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+  .max-w-5xl .vtm-panel-swap input,
+  .max-w-5xl .vtm-panel-swap select,
+  .max-w-5xl .vtm-panel-swap textarea {
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  .vtm-agy-slots-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+</style>
+
+<script id="vtm-mobile-dock-script">
+(function() {
+  if (window.__vfMobileNavHooked) return;
+  window.__vfMobileNavHooked = true;
+  document.addEventListener("click", function(e) {
+    if (window.innerWidth > 768) return;
+    var btn = e.target && e.target.closest ? e.target.closest(".vtm-shell > div:first-child button, aside button") : null;
+    if (!btn) return;
+    var aria = (btn.getAttribute("aria-label") || "").trim();
+    if (aria.indexOf("Свернуть") !== -1 || aria.indexOf("Показать") !== -1) return;
+    var txt = (btn.textContent || "").trim();
+    var isDockNav = btn.classList.contains("vtm-dock-btn") ||
+      ["Настройки", "Обзор", "Доска", "История", "Статистика", "Расход", "Создать"].some(function(k) { return txt.indexOf(k) !== -1; }) ||
+      Boolean(btn.closest("li.group"));
+    if (!isDockNav) return;
+    setTimeout(function() {
+      var collapse = document.querySelector('button[aria-label="Свернуть панель сессий"]');
+      if (collapse) collapse.click();
+    }, 80);
+  }, true);
+})();
+</script>
+</head>
+  <body class="bg-zinc-950">
+    <div id="root"></div>
+
+  
+
+</body></html>

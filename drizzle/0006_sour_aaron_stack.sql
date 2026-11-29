@@ -1,0 +1,1 @@
+ALTER TABLE `agents` ADD `cc_session_id` text;

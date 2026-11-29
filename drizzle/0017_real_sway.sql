@@ -1,0 +1,1 @@
+ALTER TABLE `queue_items` ADD `attachments` text;

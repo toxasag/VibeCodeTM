@@ -1,0 +1,15 @@
+data/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+scratch/
+Open_AG_Patcher_macOS_extracted/
+.DS_Store
+*.env
+*.tar.gz
+*.key
+*.pem
+node_modules/
+**/node_modules/
+

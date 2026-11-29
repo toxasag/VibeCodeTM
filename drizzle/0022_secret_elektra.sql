@@ -1,0 +1,1 @@
+ALTER TABLE `sessions` ADD `task_mode` text DEFAULT 'build' NOT NULL;

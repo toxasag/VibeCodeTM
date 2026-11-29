@@ -1,0 +1,14 @@
+[Unit]
+Description=VibeCodeTM Project Companion API
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/vibecodetm-server
+ExecStart=/usr/bin/node /opt/vibecodetm-server/companion.js
+User=vibecodetm
+Group=vibecodetm
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

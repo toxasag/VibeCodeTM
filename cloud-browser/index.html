@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>VibeCode Cloud Browser</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0f1117;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+    }
+    
+    /* Top Toolbar */
+    .toolbar {
+      background: #181b24;
+      border-bottom: 1px solid #282f3f;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+      z-index: 10;
+    }
+
+    .btn-nav {
+      background: #232733;
+      border: 1px solid #32394d;
+      color: #cbd5e1;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 15px;
+      transition: all 0.15s ease;
+    }
+    .btn-nav:hover { background: #2f3547; color: #fff; border-color: #4b5563; }
+    .btn-nav:active { transform: scale(0.95); }
+
+    .url-box {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      background: #0f1117;
+      border: 1px solid #282f3f;
+      border-radius: 8px;
+      padding: 2px 10px;
+      height: 32px;
+      gap: 6px;
+    }
+    .url-box:focus-within {
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+    }
+    .url-icon { color: #64748b; font-size: 13px; }
+    .url-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: #f8fafc;
+      font-size: 13px;
+      outline: none;
+      font-family: inherit;
+    }
+
+    /* Preset Pills Bar */
+    .presets-bar {
+      background: #13151f;
+      border-bottom: 1px solid #202636;
+      padding: 5px 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      flex-shrink: 0;
+      scrollbar-width: none;
+    }
+    .presets-bar::-webkit-scrollbar { display: none; }
+
+    .pill {
+      background: #1c2130;
+      border: 1px solid #2d364a;
+      color: #94a3b8;
+      padding: 3px 10px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+    .pill:hover { background: #262c3f; color: #f1f5f9; border-color: #475569; }
+    .pill.active { background: #1e3a8a; color: #93c5fd; border-color: #3b82f6; }
+
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: #10b981;
+      margin-left: auto;
+      font-weight: 600;
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      background: #10b981;
+      border-radius: 50%;
+      box-shadow: 0 0 6px #10b981;
+    }
+
+    /* Screen Canvas Container */
+    .viewport {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #090a0f;
+      position: relative;
+      overflow: hidden;
+      outline: none;
+    }
+
+    #screen {
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      border-radius: 4px;
+      cursor: default;
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      transition: border 0.2s, border-radius 0.2s;
+    }
+
+    .viewport.inspect-active #screen {
+      cursor: crosshair !important;
+    }
+    .viewport.phone-mode #screen {
+      border: 8px solid #1e293b;
+      border-radius: 36px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.8), 0 0 0 1px #334155;
+    }
+    .btn-nav.active {
+      background: #0284c7 !important;
+      color: #ffffff !important;
+      border-color: #38bdf8 !important;
+      box-shadow: 0 0 10px rgba(2, 132, 199, 0.5);
+    }
+
+    /* Loading overlay */
+    .loading-overlay {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(15, 17, 23, 0.85);
+      backdrop-filter: blur(4px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      z-index: 50;
+      transition: opacity 0.2s;
+    }
+    .spinner {
+      width: 32px;
+      height: 32px;
+      border: 3px solid #282f3f;
+      border-top-color: #3b82f6;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Action Toast */
+    .toast {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: #1e293b;
+      border: 1px solid #3b82f6;
+      color: #f8fafc;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-size: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+
+    /* Right Click Context Menu */
+    .context-menu {
+      position: fixed;
+      z-index: 1000;
+      width: 270px;
+      background: #11141d;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.06);
+      padding: 6px;
+      display: none;
+      backdrop-filter: blur(16px);
+      user-select: none;
+      animation: ctxFadeIn 0.12s ease-out;
+    }
+    @keyframes ctxFadeIn {
+      from { opacity: 0; transform: scale(0.96); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .ctx-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px 8px 10px;
+      border-bottom: 1px solid #1e293b;
+      margin-bottom: 4px;
+    }
+    .ctx-tag {
+      font-size: 11.5px;
+      font-family: monospace;
+      font-weight: 600;
+      color: #38bdf8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 210px;
+    }
+    .ctx-close {
+      font-size: 16px;
+      color: #64748b;
+      cursor: pointer;
+      line-height: 1;
+    }
+    .ctx-close:hover { color: #f1f5f9; }
+    .ctx-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      background: none;
+      border: none;
+      color: #e2e8f0;
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.15s, color 0.15s;
+    }
+    .ctx-item:hover {
+      background: #1e293b;
+      color: #ffffff;
+    }
+    .ctx-primary {
+      background: #0284c7 !important;
+      color: #ffffff !important;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .ctx-primary:hover {
+      background: #0369a1 !important;
+    }
+    .ctx-divider {
+      height: 1px;
+      background: #1e293b;
+      margin: 4px 6px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Top Navigation Toolbar -->
+  <div class="toolbar">
+    <button class="btn-nav" id="btnBack" title="Назад">‹</button>
+    <button class="btn-nav" id="btnForward" title="Вперёд">›</button>
+    <button class="btn-nav" id="btnReload" title="Обновить">↻</button>
+    
+    <div class="url-box">
+      <span class="url-icon">🔒</span>
+      <input type="text" class="url-input" id="urlInput" placeholder="Введи URL или поисковый запрос..." />
+      <button class="btn-nav" id="btnGo" style="width:24px; height:24px; font-size:11px;">➜</button>
+    </div>
+
+    <button class="btn-nav" id="btnInspect" style="width:auto; padding: 0 10px; gap:6px;" title="Кликнуть по элементу на странице и передать в чат для правки">
+      <span>🎯</span><span style="font-size:12px;">Правка элемента</span>
+    </button>
+    <button class="btn-nav" id="btnCapture" style="width:auto; padding: 0 10px; gap:6px;" title="Зафиксировать всю страницу для ИИ">
+      <span>📸</span><span style="font-size:12px;">В ИИ</span>
+    </button>
+  </div>
+
+  <!-- Presets & Devices Bar -->
+  <div class="presets-bar">
+    <button class="pill active" data-url="https://freelance-hunter.team-big.ru/">🎯 Freelance Hunter</button>
+    <button class="pill" data-url="http://127.0.0.1:3000">⚡ :3000</button>
+    <button class="pill" data-url="http://127.0.0.1:5173">⚡ :5173</button>
+    <button class="pill" data-url="https://ya.ru">🔍 Яндекс</button>
+    <button class="pill" data-url="https://google.com">🌐 Google</button>
+    <button class="pill" data-url="https://github.com">🐙 GitHub</button>
+    
+    <span style="color:#334155; margin: 0 4px;">|</span>
+    <button class="pill" id="devAuto" title="Подогнать разрешение точно под окно (без черных полей)">📐 Окно (Fit)</button>
+    <button class="pill" id="devDesktop">🖥️ 1280x800</button>
+    <button class="pill" id="devMobile">📱 iPhone (390x844)</button>
+
+    <div class="status-badge">
+      <div class="status-dot"></div>
+      <span id="fpsText">Ego Live</span>
+    </div>
+  </div>
+
+  <!-- Interactive Screen Viewport -->
+  <div class="viewport" id="viewport" tabindex="0">
+    <div class="loading-overlay" id="loader">
+      <div class="spinner"></div>
+      <div style="font-size:12px; color:#94a3b8;">Подключение к облачному Ego-Chromium...</div>
+    </div>
+    <canvas id="screen" width="1280" height="800"></canvas>
+  </div>
+
+  <div class="toast" id="toast">
+    <span>✅</span>
+    <span id="toastMsg">Экран зафиксирован!</span>
+  </div>
+
+  <!-- Right-Click Context Menu -->
+  <div class="context-menu" id="contextMenu">
+    <div class="ctx-header" id="ctxHeader">
+      <span class="ctx-tag">&lt;element&gt;</span>
+      <span class="ctx-close" id="ctxClose">&times;</span>
+    </div>
+    
+    <button class="ctx-item ctx-primary" id="ctxSendToChat">
+      <span>🎯</span> <strong>Отправить в чат для правки</strong>
+    </button>
+    
+    <div class="ctx-divider"></div>
+    
+    <button class="ctx-item" id="ctxCopySelector">
+      <span>📋</span> <span>Скопировать CSS-селектор</span>
+    </button>
+    <button class="ctx-item" id="ctxCopyHtml">
+      <span>📋</span> <span>Скопировать HTML</span>
+    </button>
+    <button class="ctx-item" id="ctxCopyText">
+      <span>📋</span> <span>Скопировать текст</span>
+    </button>
+    <button class="ctx-item" id="ctxCopySelection" style="display:none;">
+      <span>✂️</span> <span>Скопировать выделенный текст</span>
+    </button>
+
+    <div class="ctx-divider"></div>
+    
+    <button class="ctx-item" id="ctxNavBack">
+      <span>‹</span> <span>Назад</span>
+    </button>
+    <button class="ctx-item" id="ctxNavForward">
+      <span>›</span> <span>Вперёд</span>
+    </button>
+    <button class="ctx-item" id="ctxReload">
+      <span>↻</span> <span>Обновить страницу</span>
+    </button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('screen');
+    const ctx = canvas.getContext('2d');
+    const viewport = document.getElementById('viewport');
+    const urlInput = document.getElementById('urlInput');
+    const loader = document.getElementById('loader');
+    const toast = document.getElementById('toast');
+    const toastMsg = document.getElementById('toastMsg');
+
+    let deviceWidth = 1280;
+    let deviceHeight = 800;
+    let ws = null;
+    let reconnectTimer = null;
+    let isConnected = false;
+    let lastMouseMove = 0;
+    let isInspectMode = false;
+    let highlightBox = null;
+
+    // Detect initial URL from query params if any
+    const searchParams = new URLSearchParams(window.location.search);
+    const initialUrl = searchParams.get('url');
+
+    function showToast(msg) {
+      toastMsg.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2500);
+    }
+
+    function connect() {
+      const loc = window.location;
+      const proto = loc.protocol === 'https:' ? 'wss:' : 'ws:';
+      let wsUrl = proto + '//' + loc.host + '/ws/cloud-browser';
+      if (loc.port === '4826') {
+        wsUrl = proto + '//' + loc.host;
+      }
+
+      console.log('[CloudBrowser] Connecting to', wsUrl);
+      ws = new WebSocket(wsUrl);
+
+      ws.onopen = () => {
+        console.log('[CloudBrowser] Connected');
+        isConnected = true;
+        loader.style.opacity = '0';
+        setTimeout(() => loader.style.display = 'none', 100);
+        if (initialUrl && initialUrl !== currentUrl && !currentUrl.startsWith(initialUrl)) {
+          navigate(initialUrl);
+        }
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.type === 'frame') {
+            const img = new Image();
+            img.onload = () => {
+              if (msg.metadata) {
+                if (deviceWidth !== msg.metadata.deviceWidth || deviceHeight !== msg.metadata.deviceHeight) {
+                  deviceWidth = msg.metadata.deviceWidth;
+                  deviceHeight = msg.metadata.deviceHeight;
+                  canvas.width = deviceWidth;
+                  canvas.height = deviceHeight;
+                }
+              }
+              ctx.drawImage(img, 0, 0, deviceWidth, deviceHeight);
+              if (highlightBox && Date.now() < highlightBox.expires) {
+                ctx.save();
+                ctx.strokeStyle = '#00f0ff';
+                ctx.lineWidth = 3;
+                ctx.fillStyle = 'rgba(0, 240, 255, 0.18)';
+                ctx.fillRect(highlightBox.left, highlightBox.top, highlightBox.width, highlightBox.height);
+                ctx.strokeRect(highlightBox.left, highlightBox.top, highlightBox.width, highlightBox.height);
+                if (highlightBox.label) {
+                  ctx.fillStyle = '#00f0ff';
+                  ctx.font = 'bold 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+                  ctx.fillText(highlightBox.label, highlightBox.left + 4, Math.max(16, highlightBox.top - 6));
+                }
+                ctx.restore();
+              }
+              loader.style.opacity = '0';
+              loader.style.display = 'none';
+            };
+            img.src = 'data:image/jpeg;base64,' + msg.data;
+          } else if (msg.type === 'inspect_result') {
+            handleInspectResult(msg.data);
+          } else if (msg.type === 'status') {
+            if (msg.url && document.activeElement !== urlInput) {
+              urlInput.value = msg.url;
+            }
+            if (msg.metrics) {
+              deviceWidth = msg.metrics.width;
+              deviceHeight = msg.metrics.height;
+              canvas.width = deviceWidth;
+              canvas.height = deviceHeight;
+            }
+            if (msg.title) {
+              document.title = msg.title + ' — VibeCode';
+            }
+            try {
+              if (window.parent && window.parent !== window) {
+                window.parent.postMessage({
+                  type: 'browser.url',
+                  url: msg.url,
+                  title: msg.title
+                }, '*');
+              }
+            } catch (e) {}
+          }
+        } catch (e) {
+          console.error('[Frame Error]', e);
+        }
+      };
+
+      ws.onclose = () => {
+        isConnected = false;
+        loader.style.display = 'flex';
+        loader.style.opacity = '1';
+        clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(connect, 2000);
+      };
+
+      ws.onerror = (e) => {
+        console.error('[WS Error]', e);
+      };
+    }
+
+    function send(type, payload = {}) {
+      if (ws && isConnected && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type, ...payload }));
+      }
+    }
+
+    function navigate(url) {
+      if (!url) return;
+      send('navigate', { url });
+      urlInput.value = url;
+    }
+
+    function getCoords(e) {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = deviceWidth / rect.width;
+      const scaleY = deviceHeight / rect.height;
+      return {
+        x: Math.round((e.clientX - rect.left) * scaleX),
+        y: Math.round((e.clientY - rect.top) * scaleY)
+      };
+    }
+
+    function mapButton(btn) {
+      if (btn === 0) return 'left';
+      if (btn === 1) return 'middle';
+      if (btn === 2) return 'right';
+      return 'left';
+    }
+
+    function setInspectMode(active) {
+      isInspectMode = active;
+      const btn = document.getElementById('btnInspect');
+      if (isInspectMode) {
+        btn.classList.add('active');
+        viewport.classList.add('inspect-active');
+        showToast('🎯 Кликни по любому блоку или кнопке на сайте');
+      } else {
+        btn.classList.remove('active');
+        viewport.classList.remove('inspect-active');
+      }
+    }
+
+    let currentCtxData = null;
+
+    function closeContextMenu() {
+      const menu = document.getElementById('contextMenu');
+      if (menu) menu.style.display = 'none';
+      highlightBox = null;
+    }
+
+    function sendElementToChat(data) {
+      if (!data) return;
+      const shortTag = `<${data.tag}${data.id ? '#' + data.id : data.className ? '.' + data.className.split(' ')[0] : ''}>`;
+      showToast(`🎯 ${shortTag} передан в окно чата!`);
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({
+            type: 'cloud_browser_element_selected',
+            element: data,
+            url: urlInput.value,
+            title: document.title.replace(' — VibeCode', '')
+          }, '*');
+        }
+      } catch (e) {}
+    }
+
+    function handleInspectResult(data) {
+      if (!data) {
+        showToast('Элемент не найден или недоступен');
+        return;
+      }
+      currentCtxData = data;
+      const shortTag = `<${data.tag}${data.id ? '#' + data.id : data.className ? '.' + data.className.split(' ')[0] : ''}>`;
+      
+      // Update Context Menu if visible
+      const ctxHeaderTag = document.getElementById('ctxHeader')?.querySelector('.ctx-tag');
+      if (ctxHeaderTag) {
+        ctxHeaderTag.textContent = shortTag;
+        ctxHeaderTag.title = data.selector || '';
+      }
+
+      const copySelBtn = document.getElementById('ctxCopySelection');
+      if (copySelBtn) {
+        if (data.selection && data.selection.length > 0) {
+          copySelBtn.style.display = 'flex';
+          copySelBtn.querySelector('span:last-child').textContent = `Скопировать выборку ("${data.selection.slice(0, 18)}...")`;
+        } else {
+          copySelBtn.style.display = 'none';
+        }
+      }
+
+      if (data.rect) {
+        highlightBox = { ...data.rect, label: shortTag, expires: Date.now() + 5000 };
+      }
+
+      // If inspect was triggered via button (not context menu)
+      if (isInspectMode) {
+        sendElementToChat(data);
+        setInspectMode(false);
+      }
+    }
+
+    // Context Menu Actions
+    document.getElementById('ctxClose').onclick = closeContextMenu;
+
+    document.getElementById('ctxSendToChat').onclick = () => {
+      if (!currentCtxData) {
+        showToast('Элемент ещё загружается...');
+        return;
+      }
+      sendElementToChat(currentCtxData);
+      closeContextMenu();
+    };
+
+    document.getElementById('ctxCopySelector').onclick = () => {
+      if (currentCtxData && currentCtxData.selector) {
+        navigator.clipboard.writeText(currentCtxData.selector);
+        showToast('📋 Селектор скопирован: ' + currentCtxData.selector);
+      }
+      closeContextMenu();
+    };
+
+    document.getElementById('ctxCopyHtml').onclick = () => {
+      if (currentCtxData && currentCtxData.html) {
+        navigator.clipboard.writeText(currentCtxData.html);
+        showToast('📋 HTML элемента скопирован');
+      }
+      closeContextMenu();
+    };
+
+    document.getElementById('ctxCopyText').onclick = () => {
+      if (currentCtxData && currentCtxData.text) {
+        navigator.clipboard.writeText(currentCtxData.text);
+        showToast('📋 Текст элемента скопирован');
+      }
+      closeContextMenu();
+    };
+
+    document.getElementById('ctxCopySelection').onclick = () => {
+      if (currentCtxData && currentCtxData.selection) {
+        navigator.clipboard.writeText(currentCtxData.selection);
+        showToast('✂️ Выделенный текст скопирован');
+      }
+      closeContextMenu();
+    };
+
+    document.getElementById('ctxNavBack').onclick = () => { send('back'); closeContextMenu(); };
+    document.getElementById('ctxNavForward').onclick = () => { send('forward'); closeContextMenu(); };
+    document.getElementById('ctxReload').onclick = () => { send('reload'); closeContextMenu(); };
+
+    // Close on click outside or escape
+    window.addEventListener('mousedown', (e) => {
+      const menu = document.getElementById('contextMenu');
+      if (menu && menu.style.display !== 'none' && !menu.contains(e.target)) {
+        closeContextMenu();
+      }
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeContextMenu();
+    });
+
+    // Canvas Mouse Event Handlers
+    canvas.addEventListener('mousemove', (e) => {
+      const now = performance.now();
+      if (now - lastMouseMove < 25) return; // ~40 FPS throttle for moves
+      lastMouseMove = now;
+      const { x, y } = getCoords(e);
+      send('mouse', { params: { type: 'mouseMoved', x, y } });
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+      closeContextMenu();
+      viewport.focus();
+      const { x, y } = getCoords(e);
+      if (isInspectMode) {
+        e.preventDefault();
+        e.stopPropagation();
+        showToast('🎯 Анализирую выбранный элемент...');
+        send('inspect', { x, y });
+        return;
+      }
+      send('mouse', {
+        params: {
+          type: 'mousePressed',
+          x, y,
+          button: mapButton(e.button),
+          clickCount: e.detail || 1
+        }
+      });
+    });
+
+    canvas.addEventListener('mouseup', (e) => {
+      const { x, y } = getCoords(e);
+      send('mouse', {
+        params: {
+          type: 'mouseReleased',
+          x, y,
+          button: mapButton(e.button),
+          clickCount: e.detail || 1
+        }
+      });
+    });
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const { x, y } = getCoords(e);
+      send('mouse', {
+        params: {
+          type: 'mouseWheel',
+          x, y,
+          deltaX: e.deltaX,
+          deltaY: e.deltaY
+        }
+      });
+    }, { passive: false });
+
+    // Right-Click Context Menu Trigger
+    canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const { x, y } = getCoords(e);
+
+      const menu = document.getElementById('contextMenu');
+      const winW = window.innerWidth;
+      const winH = window.innerHeight;
+
+      let posX = e.clientX;
+      let posY = e.clientY;
+
+      if (posX + 280 > winW) posX = winW - 285;
+      if (posY + 320 > winH) posY = winH - 325;
+      if (posX < 10) posX = 10;
+      if (posY < 10) posY = 10;
+
+      menu.style.left = posX + 'px';
+      menu.style.top = posY + 'px';
+      menu.style.display = 'block';
+
+      const headerTag = document.getElementById('ctxHeader')?.querySelector('.ctx-tag');
+      if (headerTag) headerTag.textContent = 'Анализ элемента...';
+
+      send('inspect', { x, y });
+    });
+
+    // Keyboard Event Handlers
+    viewport.addEventListener('keydown', (e) => {
+      if (document.activeElement === urlInput) return;
+      if (['Tab', 'Backspace', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+        e.preventDefault();
+      }
+      send('keyboard', {
+        params: {
+          type: e.key.length === 1 ? 'keyDown' : 'rawKeyDown',
+          key: e.key,
+          code: e.code,
+          windowsVirtualKeyCode: e.keyCode,
+          text: e.key.length === 1 ? e.key : undefined
+        }
+      });
+    });
+
+    viewport.addEventListener('keyup', (e) => {
+      if (document.activeElement === urlInput) return;
+      send('keyboard', {
+        params: {
+          type: 'keyUp',
+          key: e.key,
+          code: e.code,
+          windowsVirtualKeyCode: e.keyCode
+        }
+      });
+    });
+
+    // Toolbar Controls
+    document.getElementById('btnBack').onclick = () => send('back');
+    document.getElementById('btnForward').onclick = () => send('forward');
+    document.getElementById('btnReload').onclick = () => send('reload');
+    
+    document.getElementById('btnGo').onclick = () => navigate(urlInput.value);
+    urlInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        navigate(urlInput.value);
+        viewport.focus();
+      }
+    });
+
+    // Quick Presets
+    document.querySelectorAll('.presets-bar .pill[data-url]').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.presets-bar .pill[data-url]').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        navigate(btn.getAttribute('data-url'));
+      };
+    });
+
+    // Resolutions
+    document.getElementById('devAuto').onclick = () => {
+      viewport.classList.remove('phone-mode');
+      const rect = viewport.getBoundingClientRect();
+      const w = Math.round(rect.width) || 1280;
+      const h = Math.round(rect.height) || 800;
+      send('resize', { width: w, height: h });
+      showToast(`Разрешение: ${w}x${h} (по размеру окна)`);
+    };
+    document.getElementById('devDesktop').onclick = () => {
+      viewport.classList.remove('phone-mode');
+      send('resize', { width: 1280, height: 800 });
+      showToast('Разрешение: 1280x800 (Desktop)');
+    };
+    document.getElementById('devMobile').onclick = () => {
+      viewport.classList.add('phone-mode');
+      send('resize', { width: 390, height: 844 });
+      showToast('Разрешение: 390x844 (iPhone 14)');
+    };
+
+    // Inspect & Edit Element Button
+    document.getElementById('btnInspect').onclick = () => setInspectMode(!isInspectMode);
+
+    // Capture Screen for AI
+    document.getElementById('btnCapture').onclick = async () => {
+      try {
+        const res = await fetch('/api/browser/current');
+        const data = await res.json();
+        showToast('Экран зафиксирован! ИИ видит страницу: ' + (data.title || data.url));
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({
+              type: 'cloud_browser_captured',
+              url: data.url,
+              title: data.title,
+              text: data.text
+            }, '*');
+          }
+        } catch (e) {}
+      } catch (e) {
+        showToast('Снимок зафиксирован локально');
+      }
+    };
+
+    connect();
+  </script>
+</body>
+</html>

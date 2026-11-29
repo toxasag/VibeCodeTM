@@ -1,0 +1,1 @@
+ALTER TABLE `sessions` ADD `cc_session_id` text;

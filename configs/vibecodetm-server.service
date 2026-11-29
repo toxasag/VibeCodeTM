@@ -1,0 +1,30 @@
+[Unit]
+Description=VibeCodeTM backend (серверный режим: агенты работают без ноутбука)
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/vibecodetm-server
+ExecStart=/usr/bin/env node /opt/vibecodetm-server/server-bundle.cjs
+EnvironmentFile=/etc/vibecodetm-server.env
+Environment=VIBECODETM_MIGRATIONS_DIR=/opt/vibecodetm-server/drizzle
+# Движки — из своего каталога и ПЕРВЫМИ в PATH: у службы урезанное окружение
+# (никакого профиля оболочки), а старая копия в /usr на давно живущих серверах
+# ещё может лежать. NPM_CONFIG_PREFIX нужен там же: установка движка при
+# самообновлении (npm i -g имя@latest) обязана попасть СЮДА, а не в /usr,
+# запертый ProtectSystem'ом.
+Environment=PATH=/opt/vibecodetm-engines/bin:/home/vibecodetm/.local/bin:/home/vibecodetm/.kimi-code/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=HOME=/home/vibecodetm
+Environment=NPM_CONFIG_PREFIX=/opt/vibecodetm-engines
+User=vibecodetm
+Group=vibecodetm
+Restart=always
+RestartSec=3
+# Агенты пишут в свои рабочие копии, в каталог данных и в каталог движков —
+# и больше никуда.
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+ReadWritePaths=/home/vibecodetm /opt/vibecodetm-engines
+
+[Install]
+WantedBy=multi-user.target

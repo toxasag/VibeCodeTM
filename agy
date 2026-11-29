@@ -1,0 +1,2299 @@
+#!/usr/bin/env python3
+import sys
+import shutil
+import os
+import subprocess
+import threading
+import json
+import glob
+import time
+import random
+import fcntl
+import urllib.request
+import urllib.parse
+import datetime
+import signal
+import re
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+# Antigravity CLI checks strictly for "true"; "1" leaves auto-updater enabled.
+os.environ["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"
+os.environ["STREAM_IDLE_TIMEOUT"] = "600"
+STREAM_IDLE_TIMEOUT = 600
+
+REAL_BIN = "/opt/vibecodetm-engines/bin/agy.bin"
+ACTIVE_TOKEN = "/home/vibecodetm/.gemini/antigravity-cli/antigravity-oauth-token"
+PROFILES_DIR = "/home/vibecodetm/.agy_profiles"
+SLOT_HEALTH_FILE = "/home/vibecodetm/.agy_profiles/.slot_health.json"
+LOG_FILE = "/var/log/vibecodetm-agy-rotator.log"
+LOCK_FILE = "/home/vibecodetm/.agy_rotate.lock"
+PATCH_MARKER = "/opt/vibecodetm-engines/bin/.agy_patched"
+QUOTA_COOLDOWN_SECONDS = 180
+BURST_COOLDOWN_SECONDS = 45
+QUOTA_CACHE_TTL = 90
+QUOTA_MIN_FRACTION = 0.02
+QUOTA_API_URL = "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels"
+LOAD_ASSIST_URL = "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist"
+QUOTA_USER_AGENT = "antigravity/1.5.13 linux/amd64"
+
+GOOGLE_CLIENT_ID = os.environ.get("AGY_OAUTH_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRETS = [
+    s.strip() for s in os.environ.get("AGY_OAUTH_CLIENT_SECRET", "").split(",") if s.strip()
+]
+
+# Strict Google quota/rate limit errors
+# Strict Google quota/rate limit errors
+QUOTA_PATTERNS = [
+    "RESOURCE_EXHAUSTED",
+    "resource_exhausted",
+    "individual quota reached",
+    "quota exceeded for quota metric",
+    "exhausted your capacity",
+    "daily quota exceeded",
+    "generativeai.errors.ResourceExhausted",
+    "google.api_core.exceptions.ResourceExhausted",
+    "rpc error: code = ResourceExhausted"
+]
+
+# Transient 502/503/504 and stream drop errors
+TRANSIENT_PATTERNS = [
+    "status 503",
+    "code 503",
+    "http 503",
+    "503 unavailable",
+    "the service is currently unavailable",
+    "service is unavailable",
+    "service is currently unavailable",
+    "502 bad gateway",
+    "504 gateway timeout",
+    "temporary failure",
+    "deadline exceeded",
+    "connection reset",
+    "server closed the stream",
+    "stream was interrupted",
+    "rst_stream",
+    "broken pipe",
+    "the stream was interrupted",
+    "stream closed",
+    "rpc error: code = unavailable",
+    "internal (code 500)",
+    "internal error encountered"
+]
+
+# Capacity exhaustion errors (cluster TPU/GPU busy on specific model)
+CAPACITY_PATTERNS = [
+    "no capacity available",
+    "capacity available for model",
+    "capacity reached",
+    "model overloaded",
+    "overloaded with requests",
+]
+
+# Account verification / auth rejection patterns (preserve slot, skip during rotation, notify UI)
+ACCOUNT_BLOCKED_PATTERNS = [
+    "validation_required",
+    "verification required",
+    "verify your account",
+    "permission_denied (code 403)",
+    '"error_code":403',
+    '"status":"permission_denied"',
+    "account has been disabled",
+    "invalid_grant",
+]
+
+# Model catalog mismatch across account rollouts (e.g. Claude 4.6 vs Claude 5.5 / Gemini 4)
+MODEL_UNRECOGNIZED_PATTERNS = [
+    "not recognized as a known model",
+    "invalid model selection",
+]
+
+V4_MODEL_PREFIXES = (
+    "gemini-4-",
+    "claude-sonnet-5-5",
+    "claude-opus-5-5",
+    "gemini-pro-orchestrator",
+)
+
+LEGACY_ONLY_MODELS = {
+    "claude-sonnet-4-6",
+    "claude-opus-4-6-thinking",
+}
+
+TIER_EQUIV_MAP = {
+    "claude-sonnet-4-6": "claude-sonnet-5-5-high",
+    "claude-opus-4-6-thinking": "claude-opus-5-5-high",
+    "claude-sonnet-5-5-high": "claude-sonnet-4-6",
+    "claude-sonnet-5-5-medium": "claude-sonnet-4-6",
+    "claude-sonnet-5-5-low": "claude-sonnet-4-6",
+    "claude-opus-5-5-high": "claude-opus-4-6-thinking",
+    "claude-opus-5-5-medium": "claude-opus-4-6-thinking",
+    "claude-opus-5-5-low": "claude-opus-4-6-thinking",
+    "gemini-4-neon-xhigh": "claude-sonnet-4-6",
+    "gemini-4-neon-high": "claude-sonnet-4-6",
+    "gemini-4-neon-medium": "claude-sonnet-4-6",
+    "gemini-4-neon-low": "claude-sonnet-4-6",
+    "gemini-4-hydrogen-xhigh": "claude-sonnet-4-6",
+    "gemini-4-hydrogen-high": "claude-sonnet-4-6",
+    "gemini-4-hydrogen-medium": "claude-sonnet-4-6",
+    "gemini-4-hydrogen-low": "claude-sonnet-4-6",
+    "gemini-4-argon-high": "claude-sonnet-4-6",
+    "gemini-4-argon-medium": "claude-sonnet-4-6",
+    "gemini-4-argon-low": "claude-sonnet-4-6",
+    "gemini-pro-orchestrator-g1-pro": "claude-sonnet-4-6",
+    "gemini-pro-orchestrator-neon": "claude-sonnet-4-6",
+}
+
+MODEL_CAPACITY_FALLBACKS = {
+    "gemini-3.8-flash-high": ["claude-sonnet-4-6", "claude-sonnet-5-5-high", "gemini-4-hydrogen-high", "gemini-3.8-flash-medium"],
+    "gemini-3.8-flash-medium": ["claude-sonnet-4-6", "gemini-3.8-flash-low", "gemini-3.8-flash-high"],
+    "claude-sonnet-4-6": ["claude-sonnet-5-5-high", "gpt-oss-120b-medium", "gemini-3.8-flash-low"],
+    "claude-sonnet-5-5-high": ["gemini-4-hydrogen-high", "claude-sonnet-5-5-medium", "claude-sonnet-4-6"],
+    "claude-opus-5-5-high": ["claude-sonnet-5-5-high", "gemini-4-hydrogen-high", "claude-opus-4-6-thinking"],
+    "gemini-4-neon-xhigh": ["gemini-4-neon-high", "gemini-4-hydrogen-high", "claude-sonnet-5-5-high", "claude-sonnet-4-6"],
+    "gemini-4-neon-high": ["gemini-4-hydrogen-high", "claude-sonnet-5-5-high", "gemini-4-neon-medium", "claude-sonnet-4-6"],
+    "gemini-4-hydrogen-high": ["claude-sonnet-5-5-high", "gemini-4-hydrogen-medium", "claude-sonnet-4-6"],
+    "gemini-4-hydrogen-xhigh": ["gemini-4-hydrogen-high", "claude-sonnet-5-5-high", "claude-sonnet-4-6"],
+    "gemini-pro-orchestrator-neon": ["gemini-pro-orchestrator-g1-pro", "gemini-4-neon-high", "gemini-4-hydrogen-high", "claude-sonnet-4-6"],
+    "gemini-pro-orchestrator-g1-pro": ["gemini-pro-orchestrator-neon", "gemini-4-hydrogen-high", "claude-sonnet-5-5-high", "claude-sonnet-4-6"],
+    "default": ["claude-sonnet-4-6", "claude-sonnet-5-5-high", "gemini-3.8-flash-low"]
+}
+
+def model_disallows_effort(model_name):
+    if not model_name:
+        return False
+    low = model_name.lower()
+    return any(k in low for k in ["claude", "gpt-oss", "orchestrator", "medium", "low", "xhigh"])
+
+def is_capacity_error(output):
+    if not output:
+        return False
+    low = output.lower()
+    return any(p in low for p in CAPACITY_PATTERNS)
+
+def is_account_blocked(output):
+    if not output:
+        return False
+    low = output.lower()
+    return any(p in low for p in ACCOUNT_BLOCKED_PATTERNS)
+
+def is_model_unrecognized(output):
+    if not output:
+        return False
+    low = output.lower()
+    return any(p in low for p in MODEL_UNRECOGNIZED_PATTERNS)
+
+def get_current_model_from_args(args):
+    for i, a in enumerate(args):
+        if a == "--model" and i + 1 < len(args):
+            return args[i+1]
+        if a.startswith("--model="):
+            return a.split("=", 1)[1]
+    return None
+
+def switch_args_model(args, new_model):
+    new_args = list(args)
+    found = False
+    for i, a in enumerate(new_args):
+        if a == "--model" and i + 1 < len(new_args):
+            new_args[i+1] = new_model
+            found = True
+            break
+        elif a.startswith("--model="):
+            new_args[i] = f"--model={new_model}"
+            found = True
+            break
+    if not found:
+        new_args.extend(["--model", new_model])
+
+    if model_disallows_effort(new_model):
+        clean_args = []
+        j = 0
+        while j < len(new_args):
+            if new_args[j] == "--effort" and j + 1 < len(new_args):
+                j += 2
+            elif new_args[j].startswith("--effort="):
+                j += 1
+            else:
+                clean_args.append(new_args[j])
+                j += 1
+        new_args = clean_args
+    return new_args
+
+# Exponential backoff parameters based on /Applications/Antigravity.app core.backoff
+BASE_INTERVAL = 5.0      # Initial delay in seconds
+BACKOFF_MULTIPLIER = 2.0 # Exponential factor (5s -> 10s -> 20s -> 40s -> 60s)
+MAX_INTERVAL = 60.0      # Maximum interval ceiling
+JITTER_RATIO = 0.2       # Random spread +-20% to prevent thundering herd
+MAX_503_ATTEMPTS = 5     # Total attempts for transient 503 (window ~2.5 min)
+
+# Model aliases for obsolete or non-existent models requested by UI
+MODEL_ALIASES = {
+    "gemini-3.1-pro-high": "gemini-3.8-flash-high",
+    "gemini-3.1-pro": "gemini-3.8-flash-high",
+    "gemini-3.1-pro-preview": "gemini-3.8-flash-high",
+    "gemini-3-pro-preview": "gemini-3.8-flash-high",
+    "gemini-1.5-pro": "gemini-3.8-flash-high",
+    "gemini-2.5-pro": "gemini-3.8-flash-high",
+    "gemini-pro": "gemini-3.8-flash-high",
+}
+
+def log(msg):
+    try:
+        ts = time.strftime("%Y-%m-%d %H:%M:%S")
+        with open(LOG_FILE, "a") as f:
+            f.write(f"[{ts}] {msg}\n")
+    except Exception:
+        pass
+
+def map_args(args):
+    new_args = []
+    i = 0
+    selected_model = None
+    while i < len(args):
+        if args[i] == "--model" and i + 1 < len(args):
+            m = args[i+1]
+            if m in MODEL_ALIASES:
+                target = MODEL_ALIASES[m]
+                log(f"[MODEL ALIAS] Mapping unsupported model '{m}' -> '{target}'")
+                selected_model = target
+                new_args.extend(["--model", target])
+            else:
+                selected_model = m
+                new_args.extend(["--model", m])
+            i += 2
+        elif args[i].startswith("--model="):
+            m = args[i].split("=", 1)[1]
+            if m in MODEL_ALIASES:
+                target = MODEL_ALIASES[m]
+                log(f"[MODEL ALIAS] Mapping unsupported model '{m}' -> '{target}'")
+                selected_model = target
+                new_args.append(f"--model={target}")
+            else:
+                selected_model = m
+                new_args.append(args[i])
+            i += 1
+        elif args[i] == "--print-timeout" and i + 1 < len(args):
+            val = args[i+1]
+            if val in ("30m", "60m", "1h", "1h0m0s"):
+                log(f"[TIMEOUT EXTENSION] Increasing timeout from {val} to 180m")
+                new_args.extend(["--print-timeout", "180m"])
+            else:
+                new_args.extend(["--print-timeout", val])
+            i += 2
+        elif args[i].startswith("--print-timeout="):
+            val = args[i].split("=", 1)[1]
+            if val in ("30m", "60m", "1h", "1h0m0s"):
+                log(f"[TIMEOUT EXTENSION] Increasing timeout from {val} to 180m")
+                new_args.append("--print-timeout=180m")
+            else:
+                new_args.append(args[i])
+            i += 1
+        else:
+            new_args.append(args[i])
+            i += 1
+
+    # Strip --effort for models that carry fixed effort or reject --effort flags (Claude, xhigh, medium, low, gpt-oss)
+    if selected_model and model_disallows_effort(selected_model):
+        clean_args = []
+        j = 0
+        while j < len(new_args):
+            if new_args[j] == "--effort" and j + 1 < len(new_args):
+                log(f"[EFFORT STRIP] Stripping --effort {new_args[j+1]} for model {selected_model}")
+                j += 2
+            elif new_args[j].startswith("--effort="):
+                log(f"[EFFORT STRIP] Stripping {new_args[j]} for model {selected_model}")
+                j += 1
+            else:
+                clean_args.append(new_args[j])
+                j += 1
+        new_args = clean_args
+
+    return new_args
+
+def ensure_binary_patched():
+    try:
+        if not os.path.exists(REAL_BIN):
+            return
+        bin_mtime = os.path.getmtime(REAL_BIN)
+        if os.path.exists(PATCH_MARKER):
+            try:
+                marker_mtime = os.path.getmtime(PATCH_MARKER)
+                if marker_mtime >= bin_mtime:
+                    return
+            except Exception:
+                pass
+
+        sys.path.insert(0, "/opt/vibecodetm-engines/bin")
+        from patch_agy import patch_binary
+        ok, msg = patch_binary(REAL_BIN, backup=True)
+        if ok:
+            try:
+                with open(PATCH_MARKER, "w") as mf:
+                    mf.write(f"{bin_mtime}\n")
+                if os.geteuid() == 0:
+                    shutil.chown(PATCH_MARKER, user="vibecodetm", group="vibecodetm")
+            except Exception:
+                pass
+            if "Successfully patched" in msg:
+                log(f"[AUTO-PATCH] {msg}")
+    except Exception as e:
+        log(f"[AUTO-PATCH ERROR] {e}")
+
+def _slot_sort_key(path):
+    sname = os.path.basename(os.path.dirname(path))
+    m = re.search(r"(\d+)$", sname)
+    return (int(m.group(1)) if m else 999999, sname)
+
+def get_slots():
+    slots = []
+    for p in sorted(glob.glob(os.path.join(PROFILES_DIR, "acc*/antigravity-oauth-token")), key=_slot_sort_key):
+        sname = os.path.basename(os.path.dirname(p))
+        slots.append((sname, p))
+    return slots
+
+def get_email_from_token_file(filepath):
+    try:
+        with open(filepath, "r") as f:
+            data = json.load(f)
+        id_tok = data.get("id_token")
+        if not id_tok or "." not in id_tok:
+            return None
+        import base64
+        payload = id_tok.split(".")[1]
+        payload += "=" * (-len(payload) % 4)
+        return json.loads(base64.b64decode(payload).decode("utf-8")).get("email")
+    except Exception:
+        return None
+
+def load_slot_health():
+    try:
+        if os.path.exists(SLOT_HEALTH_FILE):
+            with open(SLOT_HEALTH_FILE, "r") as f:
+                data = json.load(f)
+                return data if isinstance(data, dict) else {}
+    except Exception:
+        pass
+    return {}
+
+def update_slot_health(slot_name, updates):
+    if not slot_name:
+        return
+    try:
+        os.makedirs(PROFILES_DIR, exist_ok=True)
+        lock_fd = os.open(LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o666)
+        with os.fdopen(lock_fd, "r+") as lock_f:
+            fcntl.flock(lock_f, fcntl.LOCK_EX)
+            try:
+                try:
+                    os.chmod(LOCK_FILE, 0o666)
+                except Exception:
+                    pass
+                health = load_slot_health()
+                entry = health.get(slot_name, {})
+                if not isinstance(entry, dict):
+                    entry = {}
+                for k, v in updates.items():
+                    if k == "bucket_cooldowns" and isinstance(v, dict):
+                        bc = entry.get("bucket_cooldowns")
+                        if not isinstance(bc, dict):
+                            bc = {}
+                        bc.update(v)
+                        entry["bucket_cooldowns"] = bc
+                    else:
+                        entry[k] = v
+                entry["updated_at"] = int(time.time())
+                health[slot_name] = entry
+                tmp_path = SLOT_HEALTH_FILE + f".tmp.{os.getpid()}"
+                with open(tmp_path, "w") as out_f:
+                    json.dump(health, out_f, indent=2, ensure_ascii=False)
+                os.chmod(tmp_path, 0o664)
+                if os.geteuid() == 0:
+                    try:
+                        shutil.chown(tmp_path, user="vibecodetm", group="vibecodetm")
+                    except Exception:
+                        pass
+                os.replace(tmp_path, SLOT_HEALTH_FILE)
+            finally:
+                fcntl.flock(lock_f, fcntl.LOCK_UN)
+    except Exception as e:
+        log(f"[SLOT HEALTH WRITE ERROR] {e}")
+
+def get_quota_bucket(model_name):
+    low = (model_name or "").lower()
+    if low.startswith("claude-") or "gpt-oss" in low:
+        return "claude"
+    return "gemini"
+
+def is_v4_model(model_name):
+    low = (model_name or "").lower()
+    return bool(low) and any(low.startswith(pref) for pref in V4_MODEL_PREFIXES)
+
+def get_premium_fallback_model(model_name):
+    if not is_v4_model(model_name):
+        return None
+    bucket = get_quota_bucket(model_name)
+    if bucket == "gemini":
+        return "claude-sonnet-5-5-high"
+    return "gemini-4-neon-high"
+
+def parse_iso_ts(iso_str):
+    if not iso_str or not isinstance(iso_str, str):
+        return 0
+    try:
+        dt = datetime.datetime.fromisoformat(iso_str.replace("Z", "+00:00"))
+        return int(dt.timestamp())
+    except Exception:
+        return 0
+
+def format_ts_msk(ts):
+    if not ts or ts <= 0:
+        return "неизвестно"
+    msk = datetime.timezone(datetime.timedelta(hours=3))
+    dt = datetime.datetime.fromtimestamp(ts, tz=msk)
+    now_msk = datetime.datetime.now(tz=msk)
+    if dt.date() == now_msk.date():
+        return dt.strftime("%H:%M МСК")
+    return dt.strftime("%d.%m %H:%M МСК")
+
+def extract_bucket_quotas(models_map):
+    """Parse Cloud Code fetchAvailableModels map into per-bucket {rem, reset_ts, reset_iso}."""
+    if not isinstance(models_map, dict):
+        return {}
+    gemini_keys = (
+        "gemini-4-hydrogen-sonar",
+        "gemini-3.8-flash-tiered",
+        "gemini-4-neon-high",
+        "gemini-3-flash",
+        "gemini-2.5-pro",
+    )
+    claude_keys = (
+        "claude-sonnet-5-5-high",
+        "claude-opus-5-5-high",
+        "claude-sonnet-4-6",
+        "claude-opus-4-6-thinking",
+        "gpt-oss-120b-medium",
+    )
+
+    def _pick(preferred, prefix_match):
+        cand = None
+        for k in preferred:
+            v = models_map.get(k)
+            if isinstance(v, dict) and isinstance(v.get("quotaInfo"), dict):
+                cand = v["quotaInfo"]
+                break
+        if cand is None:
+            for k, v in models_map.items():
+                kl = k.lower()
+                if prefix_match(kl) and isinstance(v, dict) and isinstance(v.get("quotaInfo"), dict):
+                    cand = v["quotaInfo"]
+                    break
+        if not cand:
+            return None
+        reset_iso = cand.get("resetTime") or ""
+        reset_ts = parse_iso_ts(reset_iso)
+        rem = cand.get("remainingFraction")
+        if rem is None:
+            rem = 0.0 if reset_iso else None
+        else:
+            try:
+                rem = float(rem)
+            except Exception:
+                rem = None
+        return {"rem": rem, "reset_ts": reset_ts, "reset_iso": reset_iso}
+
+    out = {"fetched_at": int(time.time())}
+    gq = _pick(gemini_keys, lambda k: k.startswith("gemini-") and "image" not in k)
+    cq = _pick(claude_keys, lambda k: k.startswith("claude-") or "gpt-oss" in k)
+    if gq:
+        out["gemini"] = gq
+    if cq:
+        out["claude"] = cq
+    return out
+
+def fetch_slot_quotas(slot_name, slot_path, force=False, timeout=4.0, health=None):
+    if not slot_name or not slot_path or not os.path.exists(slot_path):
+        return None
+    if health is None:
+        health = load_slot_health()
+    info = health.get(slot_name, {}) if isinstance(health, dict) else {}
+    if info.get("needs_verification") or info.get("status") == "needs_verification":
+        return info.get("quotas")
+
+    now = time.time()
+    cached = info.get("quotas") if isinstance(info.get("quotas"), dict) else None
+    if not force and cached and (now - cached.get("fetched_at", 0)) < QUOTA_CACHE_TTL:
+        return cached
+
+    try:
+        if not refresh_token_file(slot_path):
+            return cached
+        with open(slot_path, "r") as f:
+            tok_data = json.load(f)
+        acc_token = (tok_data.get("token") or tok_data).get("access_token")
+        if not acc_token:
+            return cached
+        headers = {
+            "Authorization": f"Bearer {acc_token}",
+            "Content-Type": "application/json",
+            "User-Agent": QUOTA_USER_AGENT,
+        }
+        proj = info.get("cloud_project") or ""
+        if not proj:
+            try:
+                req1 = urllib.request.Request(
+                    LOAD_ASSIST_URL,
+                    data=json.dumps({"metadata": {"ideType": "ANTIGRAVITY"}}).encode("utf-8"),
+                    headers=headers,
+                    method="POST",
+                )
+                with urllib.request.urlopen(req1, timeout=timeout) as r1:
+                    j1 = json.loads(r1.read().decode("utf-8"))
+                    proj = j1.get("cloudaicompanionProject") or ""
+            except Exception:
+                proj = "aicode-consumers"
+
+        payload = {"project": proj} if proj else {}
+        req2 = urllib.request.Request(
+            QUOTA_API_URL,
+            data=json.dumps(payload).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        with urllib.request.urlopen(req2, timeout=timeout) as r2:
+            j2 = json.loads(r2.read().decode("utf-8"))
+        quotas = extract_bucket_quotas(j2.get("models", {}))
+        if not quotas or ("gemini" not in quotas and "claude" not in quotas):
+            return cached
+
+        bc_patch = {}
+        for bname in ("gemini", "claude"):
+            bq = quotas.get(bname)
+            if not isinstance(bq, dict):
+                continue
+            rem = bq.get("rem")
+            rts = int(bq.get("reset_ts") or 0)
+            if rem is not None and rem <= QUOTA_MIN_FRACTION:
+                bc_patch[bname] = rts if rts > now else int(now) + QUOTA_COOLDOWN_SECONDS
+            elif rem is not None and rem > 0.05:
+                # Only clear expired/exhaustion locks, preserve very short recent burst cooldowns
+                old_cd = (info.get("bucket_cooldowns") or {}).get(bname, 0)
+                if old_cd > now + BURST_COOLDOWN_SECONDS:
+                    bc_patch[bname] = 0
+
+        patch = {"quotas": quotas}
+        if proj:
+            patch["cloud_project"] = proj
+        if bc_patch:
+            patch["bucket_cooldowns"] = bc_patch
+        update_slot_health(slot_name, patch)
+        return quotas
+    except Exception as e:
+        log(f"[QUOTA FETCH] {slot_name} failed: {e}")
+        return cached
+
+def refresh_candidate_quotas(slots, requested_model=None, health=None, force=False, max_age=QUOTA_CACHE_TTL):
+    if not slots:
+        return load_slot_health()
+    if health is None:
+        health = load_slot_health()
+    now = time.time()
+    wants_v4 = is_v4_model(requested_model)
+    to_fetch = []
+    for sname, spath in slots:
+        info = health.get(sname, {})
+        if info.get("needs_verification") or info.get("status") == "needs_verification":
+            continue
+        if wants_v4 and not (info.get("has_v4") is True or slot_supports_model(sname, requested_model, health)):
+            continue
+        cached = info.get("quotas") if isinstance(info.get("quotas"), dict) else None
+        if force or not cached or (now - cached.get("fetched_at", 0)) >= max_age:
+            to_fetch.append((sname, spath))
+    if not to_fetch:
+        return health
+    try:
+        with ThreadPoolExecutor(max_workers=min(4, len(to_fetch))) as ex:
+            futs = [ex.submit(fetch_slot_quotas, sname, spath, True, 4.0, health) for sname, spath in to_fetch]
+            for f in futs:
+                try:
+                    f.result(timeout=5.0)
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return load_slot_health()
+
+def slot_supports_model(slot_name, model_name, health=None):
+    if not model_name:
+        return True
+    if health is None:
+        health = load_slot_health()
+    info = health.get(slot_name, {}) if isinstance(health, dict) else {}
+    low = model_name.lower()
+    avail = info.get("available_models")
+    if isinstance(avail, list) and len(avail) > 0:
+        return low in {str(m).lower() for m in avail}
+    is_v4 = is_v4_model(low)
+    is_legacy = low in LEGACY_ONLY_MODELS
+    has_v4 = info.get("has_v4")
+    if has_v4 is True and is_legacy:
+        return False
+    if has_v4 is False and is_v4:
+        return False
+    return True
+
+def get_slot_bucket_rem(info, bucket, now=None):
+    if not isinstance(info, dict):
+        return None
+    if now is None:
+        now = time.time()
+    quotas = info.get("quotas")
+    if not isinstance(quotas, dict):
+        return None
+    bq = quotas.get(bucket)
+    if not isinstance(bq, dict):
+        return None
+    rem = bq.get("rem")
+    if rem is None:
+        return None
+    rts = int(bq.get("reset_ts") or 0)
+    # If quota window already passed its reset timestamp, treat exhausted value as stale
+    if rem <= QUOTA_MIN_FRACTION and rts > 0 and now >= rts:
+        return None
+    return float(rem)
+
+def is_slot_bucket_ready(info, bucket, now=None):
+    if not isinstance(info, dict):
+        return True
+    if now is None:
+        now = time.time()
+    if info.get("needs_verification") or info.get("status") == "needs_verification":
+        return False
+    bcs = info.get("bucket_cooldowns")
+    if isinstance(bcs, dict) and bucket in bcs:
+        if int(bcs.get(bucket) or 0) > now:
+            return False
+    else:
+        cd = int(info.get("quota_cooldown_until") or 0)
+        if cd > now:
+            return False
+    rem = get_slot_bucket_rem(info, bucket, now=now)
+    if rem is not None and rem <= QUOTA_MIN_FRACTION:
+        fetched_at = int((info.get("quotas") or {}).get("fetched_at") or 0)
+        if (now - fetched_at) < 900:
+            return False
+    return True
+
+def select_best_healthy_slot(slots, requested_model=None, exclude_slots=None, prefer_slot=None, strict_model=False, health=None):
+    if not slots:
+        return None
+    if health is None:
+        health = load_slot_health()
+    now = time.time()
+    exclude = set(exclude_slots or ())
+    low_m = (requested_model or "").lower()
+    wants_v4 = is_v4_model(low_m)
+    wants_legacy = low_m in LEGACY_ONLY_MODELS
+    bucket = get_quota_bucket(low_m)
+
+    def _eligible(sname):
+        if sname in exclude:
+            return False
+        info = health.get(sname, {})
+        return is_slot_bucket_ready(info, bucket, now=now)
+
+    def _exact_cap_match(sname):
+        info = health.get(sname, {})
+        avail = info.get("available_models")
+        if isinstance(avail, list) and len(avail) > 0:
+            return low_m in {str(m).lower() for m in avail} if low_m else True
+        has_v4 = info.get("has_v4")
+        if wants_v4:
+            return has_v4 is True
+        if wants_legacy:
+            return has_v4 is False
+        return True
+
+    def _rem_sort_key(item):
+        idx, (sname, _spath) = item
+        rem = get_slot_bucket_rem(health.get(sname, {}), bucket, now=now)
+        # Prefer slots with higher remaining quota; unknown defaults to 0.5
+        score = rem if rem is not None else 0.5
+        return (-score, idx)
+
+    # 1. Cache First: keep preferred slot while healthy, compatible, and above quota threshold
+    if prefer_slot:
+        for sname, spath in slots:
+            if sname == prefer_slot and _eligible(sname) and slot_supports_model(sname, requested_model, health):
+                if _exact_cap_match(sname) or health.get(sname, {}).get("has_v4") is None:
+                    return sname, spath
+
+    # 2. Known-exact capability match ranked by highest remaining quota in the target bucket
+    exact_cands = [
+        (i, (sname, spath))
+        for i, (sname, spath) in enumerate(slots)
+        if _eligible(sname) and _exact_cap_match(sname)
+    ]
+    if exact_cands:
+        exact_cands.sort(key=_rem_sort_key)
+        return exact_cands[0][1]
+
+    # 3. Healthy slot with unknown capability (worth probing once)
+    unknown_cands = [
+        (i, (sname, spath))
+        for i, (sname, spath) in enumerate(slots)
+        if _eligible(sname) and slot_supports_model(sname, requested_model, health)
+    ]
+    if unknown_cands:
+        unknown_cands.sort(key=_rem_sort_key)
+        return unknown_cands[0][1]
+
+    if strict_model:
+        return None
+
+    # 4. Any healthy slot (model mapper will adapt 4.6 <-> 5.5)
+    any_cands = [
+        (i, (sname, spath))
+        for i, (sname, spath) in enumerate(slots)
+        if _eligible(sname)
+    ]
+    if any_cands:
+        any_cands.sort(key=_rem_sort_key)
+        return any_cands[0][1]
+
+    # 5. Cooldown fallback (never pick 403 unless all slots are 403)
+    for sname, spath in slots:
+        if sname in exclude:
+            continue
+        info = health.get(sname, {})
+        if not info.get("needs_verification") and info.get("status") != "needs_verification":
+            return sname, spath
+
+    return slots[0]
+
+def select_premium_fallback(slots, requested_model, exclude_slots=None, health=None):
+    """When all premium slots exhaust one bucket (e.g. Gemini), fail over to the other premium bucket (e.g. Claude 5.5)."""
+    fb_model = get_premium_fallback_model(requested_model)
+    if not fb_model:
+        return None, None
+    if health is None:
+        health = load_slot_health()
+    picked = select_best_healthy_slot(
+        slots,
+        requested_model=fb_model,
+        exclude_slots=exclude_slots,
+        strict_model=True,
+        health=health,
+    )
+    if picked:
+        return picked, fb_model
+    return None, None
+
+def format_premium_exhaustion_error(slots, requested_model, health=None):
+    if health is None:
+        health = load_slot_health()
+    now = time.time()
+    v4_names = []
+    soonest = None
+    for sname, _ in slots:
+        info = health.get(sname, {})
+        if info.get("has_v4") is not True:
+            continue
+        v4_names.append(sname)
+        quotas = info.get("quotas") or {}
+        bcs = info.get("bucket_cooldowns") or {}
+        for bname in ("gemini", "claude"):
+            rts = int((quotas.get(bname) or {}).get("reset_ts") or bcs.get(bname) or 0)
+            if rts > now:
+                if soonest is None or rts < soonest[0]:
+                    soonest = (rts, sname, bname)
+    slots_str = ", ".join(v4_names) if v4_names else "нет v4-слотов"
+    if soonest:
+        rts, sname, bname = soonest
+        return (
+            f"Лимит модели '{requested_model}' и резервного премиум-бакета исчерпан на всех премиум-слотах ({slots_str}). "
+            f"Ближайший сброс: {sname} ({bname}) в {format_ts_msk(rts)}."
+        )
+    return f"Лимит модели '{requested_model}' и резервного премиум-бакета исчерпан на всех премиум-слотах ({slots_str})."
+
+def refresh_token_file(filepath):
+    try:
+        if not os.path.exists(filepath):
+            return False
+        with open(filepath, "r") as f:
+            data = json.load(f)
+
+        token_obj = data.get("token", {})
+        refresh_tok = token_obj.get("refresh_token")
+        expiry_str = token_obj.get("expiry")
+
+        needs_refresh = False
+        if not token_obj.get("access_token"):
+            needs_refresh = True
+        elif expiry_str:
+            try:
+                clean_exp = expiry_str.replace("Z", "+00:00")
+                if "+" in clean_exp:
+                    exp_dt = datetime.datetime.fromisoformat(clean_exp)
+                    now_dt = datetime.datetime.now(datetime.timezone.utc)
+                    if (exp_dt - now_dt).total_seconds() < 300:
+                        needs_refresh = True
+            except Exception:
+                pass
+
+        if not needs_refresh:
+            return True
+
+        if not refresh_tok:
+            return False
+
+        for secret in GOOGLE_CLIENT_SECRETS:
+            try:
+                body = urllib.parse.urlencode({
+                    "client_id": GOOGLE_CLIENT_ID,
+                    "client_secret": secret,
+                    "refresh_token": refresh_tok,
+                    "grant_type": "refresh_token"
+                }).encode("utf-8")
+                req = urllib.request.Request(
+                    "https://oauth2.googleapis.com/token",
+                    data=body,
+                    headers={"Content-Type": "application/x-www-form-urlencoded"}
+                )
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    res = json.loads(resp.read().decode("utf-8"))
+                    new_acc = res.get("access_token")
+                    if new_acc:
+                        token_obj["access_token"] = new_acc
+                        expires_in = res.get("expires_in", 3600)
+                        new_exp = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=expires_in)
+                        token_obj["expiry"] = new_exp.isoformat().replace("+00:00", "Z")
+                        if "id_token" in res:
+                            data["id_token"] = res["id_token"]
+                        with open(filepath, "w") as out_f:
+                            json.dump(data, out_f, indent=2)
+                        return True
+            except Exception as e:
+                if "invalid_grant" in str(e).lower() or "http error 400" in str(e).lower():
+                    log(f"Token refresh failed (revoked/invalid) for {filepath}: {e}")
+                continue
+    except Exception as e:
+        log(f"Token refresh error {filepath}: {e}")
+    return False
+
+
+def identify_slot_by_token_file(slots, token_file):
+    if not token_file or not os.path.exists(token_file) or not slots:
+        return None, None
+    try:
+        with open(token_file, "r") as f:
+            cur_data = json.load(f)
+        cur_refresh = cur_data.get("token", {}).get("refresh_token")
+        if not cur_refresh:
+            return None, None
+        for sname, spath in slots:
+            try:
+                with open(spath, "r") as sf:
+                    s_data = json.load(sf)
+                if s_data.get("token", {}).get("refresh_token") == cur_refresh:
+                    return sname, spath
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return None, None
+
+def resolve_model_for_slot(slot_name, current_args, health=None):
+    if not slot_name:
+        return current_args
+    cur_model = get_current_model_from_args(current_args)
+    if not cur_model:
+        return current_args
+    if health is None:
+        health = load_slot_health()
+    if slot_supports_model(slot_name, cur_model, health):
+        return current_args
+    mapped = TIER_EQUIV_MAP.get(cur_model.lower())
+    if mapped and mapped != cur_model:
+        log(f"[TIER MODEL MAP] Slot {slot_name} catalog mismatch for '{cur_model}', mapping -> '{mapped}'")
+        return switch_args_model(current_args, mapped)
+    return current_args
+
+def link_shared_caches(target_home):
+    """Share host npm/uv/browser caches across isolated session homes so each session doesn't re-download GBs."""
+    if not target_home or os.path.abspath(target_home) == "/home/vibecodetm":
+        return
+    is_root_in_vf = os.geteuid() == 0 and os.path.abspath(target_home).startswith("/home/vibecodetm/")
+    for rel in (".cache", ".npm", os.path.join(".local", "share", "uv")):
+        src = os.path.join("/home/vibecodetm", rel)
+        dst = os.path.join(target_home, rel)
+        if not os.path.exists(src):
+            continue
+        try:
+            parent_dir = os.path.dirname(dst)
+            os.makedirs(parent_dir, exist_ok=True)
+            if is_root_in_vf and parent_dir != os.path.abspath(target_home):
+                for sub in (os.path.join(target_home, ".local"), parent_dir):
+                    if os.path.isdir(sub):
+                        shutil.chown(sub, user="vibecodetm", group="vibecodetm")
+            if os.path.islink(dst):
+                if os.readlink(dst) != src:
+                    os.unlink(dst)
+                    os.symlink(src, dst)
+            elif not os.path.lexists(dst):
+                os.symlink(src, dst)
+            if is_root_in_vf and os.path.islink(dst):
+                import pwd, grp
+                os.chown(dst, pwd.getpwnam("vibecodetm").pw_uid, grp.getgrnam("vibecodetm").gr_gid, follow_symlinks=False)
+        except Exception:
+            pass
+
+def _is_pid_alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except ProcessLookupError:
+        return False
+    except Exception:
+        return True
+
+def cleanup_stale_ephemeral_homes(max_age_sec=14400):
+    """Remove leftover /tmp/agy_run_* dirs only when their owner PID is dead or past max timeout."""
+    now = time.time()
+    for p in glob.glob("/tmp/agy_run_*"):
+        try:
+            pid_file = os.path.join(p, ".agy.pid")
+            if os.path.isfile(pid_file):
+                with open(pid_file, "r") as pf:
+                    pid = int((pf.read() or "0").strip())
+                if pid > 0 and _is_pid_alive(pid):
+                    continue
+                # Owner PID already exited; guard against tiny race right at creation
+                st = os.lstat(p)
+                if now - st.st_mtime < 60:
+                    continue
+            else:
+                st = os.lstat(p)
+                if now - st.st_mtime <= max_age_sec:
+                    continue
+            shutil.rmtree(p, ignore_errors=True)
+        except Exception:
+            pass
+
+def create_ephemeral_home(slot_path):
+    cleanup_stale_ephemeral_homes()
+    ephemeral_root = tempfile.mkdtemp(prefix="agy_run_", dir="/tmp")
+    try:
+        with open(os.path.join(ephemeral_root, ".agy.pid"), "w") as pf:
+            pf.write(str(os.getpid()))
+    except Exception:
+        pass
+    ephemeral_cli = os.path.join(ephemeral_root, ".gemini", "antigravity-cli")
+    os.makedirs(ephemeral_cli, exist_ok=True)
+    global_cli = "/home/vibecodetm/.gemini/antigravity-cli"
+    conv_dir = os.path.join(global_cli, "conversations")
+    if not os.path.lexists(conv_dir):
+        try:
+            os.makedirs(conv_dir, exist_ok=True)
+            if os.geteuid() == 0:
+                shutil.chown(conv_dir, user="vibecodetm", group="vibecodetm")
+        except Exception:
+            pass
+    for item in ["settings.json", "cache", "conversations"]:
+        src = os.path.join(global_cli, item)
+        dst = os.path.join(ephemeral_cli, item)
+        if os.path.exists(src) and not os.path.lexists(dst):
+            try:
+                os.symlink(src, dst)
+            except Exception:
+                pass
+    sess_cfg = os.path.join(ephemeral_root, ".gemini", "config")
+    os.makedirs(sess_cfg, exist_ok=True)
+    global_cfg = "/home/vibecodetm/.gemini/config"
+    for item in ["skills", "mcp_config.json", "plugins"]:
+        src = os.path.join(global_cfg, item)
+        dst = os.path.join(sess_cfg, item)
+        if os.path.exists(src) and not os.path.lexists(dst):
+            try:
+                os.symlink(src, dst)
+            except Exception:
+                pass
+    link_shared_caches(ephemeral_root)
+    token_path = os.path.join(ephemeral_cli, "antigravity-oauth-token")
+    if slot_path and os.path.exists(slot_path):
+        shutil.copy2(slot_path, token_path)
+        os.chmod(token_path, 0o600)
+    env = os.environ.copy()
+    env["HOME"] = ephemeral_root
+    return ephemeral_root, token_path, env
+
+def ensure_worktree_symlinks():
+    """Link global instructions and project memory into session worktrees immediately on launch."""
+    try:
+        cwd = os.getcwd()
+        if "/worktrees/" not in cwd or not os.path.isdir(cwd):
+            return
+        for name, target in (
+            ("AGENTS.md", "/home/vibecodetm/AGENTS.md"),
+            ("CLAUDE.md", "/home/vibecodetm/.claude/CLAUDE.md"),
+        ):
+            dst = os.path.join(cwd, name)
+            if os.path.exists(target) and not os.path.lexists(dst):
+                try:
+                    os.symlink(target, dst)
+                except Exception:
+                    pass
+        w_mem = os.path.join(cwd, ".vibecodetm-memory")
+        if not os.path.exists(w_mem):
+            git_common = subprocess.check_output(
+                ["git", "-C", cwd, "rev-parse", "--git-common-dir"],
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=2,
+            ).strip()
+            if git_common:
+                proj_root = os.path.dirname(os.path.realpath(os.path.join(cwd, git_common)))
+                g_mem = os.path.join(proj_root, ".vibecodetm-memory")
+                if os.path.abspath(w_mem) != os.path.abspath(g_mem) and os.path.isdir(g_mem) and not os.path.islink(g_mem):
+                    if os.path.lexists(w_mem):
+                        os.unlink(w_mem)
+                    os.symlink(g_mem, w_mem)
+    except Exception:
+        pass
+
+
+def attach_conversation_arg(args, conv_id):
+    if not conv_id:
+        return list(args)
+    if get_target_conversation_id(args):
+        return list(args)
+    new_args = list(args)
+    insert_at = 1 if (new_args and new_args[0] == "chat") else 0
+    new_args[insert_at:insert_at] = ["--conversation", conv_id]
+    return new_args
+
+def replace_prompt_arg(args, new_prompt):
+    new_args = list(args)
+    for i, a in enumerate(new_args):
+        if a in ("-p", "--print") and i + 1 < len(new_args) and not new_args[i + 1].startswith("-"):
+            new_args[i + 1] = new_prompt
+            return new_args
+        if a.startswith("-p="):
+            new_args[i] = f"-p={new_prompt}"
+            return new_args
+        if a.startswith("--print="):
+            new_args[i] = f"--print={new_prompt}"
+            return new_args
+    return new_args
+
+def extract_stream_meta(line):
+    conv_id = None
+    is_init = False
+    is_progress = False
+    s = (line or "").strip()
+    if not s or not s.startswith("{"):
+        return conv_id, is_init, is_progress
+    try:
+        obj = json.loads(s)
+        if not isinstance(obj, dict):
+            return conv_id, is_init, is_progress
+        cid = obj.get("conversation_id") or obj.get("conversationId") or obj.get("session_id")
+        if isinstance(cid, str) and len(cid) >= 8 and " " not in cid:
+            conv_id = cid
+        evt = obj.get("event")
+        typ = obj.get("type")
+        sub = obj.get("subtype")
+        if evt == "init" or (typ == "system" and sub == "init"):
+            is_init = True
+        if typ in ("tool_use", "tool_result", "assistant", "PLANNER_RESPONSE", "CORTEX_STEP_TYPE_TOOL_CALL") or evt in ("tool_call", "tool_result", "step"):
+            is_progress = True
+    except Exception:
+        pass
+    return conv_id, is_init, is_progress
+
+def resolve_initial_model_and_health(slots, current_args):
+    req_model = get_current_model_from_args(current_args)
+    health = refresh_candidate_quotas(slots or [], requested_model=req_model)
+    if not req_model or not is_v4_model(req_model):
+        return current_args, req_model, False, health, None
+
+    picked = select_best_healthy_slot(
+        slots or [],
+        requested_model=req_model,
+        strict_model=True,
+        health=health,
+    )
+    if picked:
+        return current_args, req_model, False, health, None
+
+    fb_slot, fb_model = select_premium_fallback(slots or [], req_model, health=health)
+    if fb_slot and fb_model:
+        bucket = get_quota_bucket(req_model)
+        log(f"[PREMIUM FALLBACK] All v4 slots exhausted for '{req_model}' (bucket={bucket}). Auto-switching to '{fb_model}' on {fb_slot[0]}")
+        return switch_args_model(current_args, fb_model), fb_model, True, health, None
+
+    err_msg = format_premium_exhaustion_error(slots or [], req_model, health=health)
+    log(f"[PREMIUM EXHAUSTED] {err_msg}")
+    return current_args, req_model, True, health, err_msg
+
+
+def setup_session_environment(target_conv_id, slots=None, requested_model=None, force_ephemeral=False, health=None):
+    caller_home = os.environ.get("HOME", "")
+    # Preserve explicit custom profile homes (e.g., agy-login-account or isolated tests)
+    if not target_conv_id and caller_home and caller_home not in ("/home/vibecodetm", "/root", "/") and not force_ephemeral:
+        custom_tok = os.path.join(caller_home, ".gemini", "antigravity-cli", "antigravity-oauth-token")
+        return None, custom_tok, os.environ.copy(), None
+
+    if health is None:
+        health = refresh_candidate_quotas(slots or [], requested_model=requested_model)
+    strict_model = is_v4_model(requested_model)
+    bucket = get_quota_bucket(requested_model)
+
+    if not target_conv_id:
+        active_name, _ = identify_slot_by_token_file(slots or [], ACTIVE_TOKEN)
+        picked = select_best_healthy_slot(
+            slots or [],
+            requested_model=requested_model,
+            prefer_slot=active_name,
+            strict_model=strict_model,
+            health=health,
+        )
+        if picked and (force_ephemeral or picked[0] != active_name):
+            refresh_token_file(picked[1])
+            ep_root, ep_tok, ep_env = create_ephemeral_home(picked[1])
+            picked_rem = get_slot_bucket_rem(health.get(picked[0], {}), bucket)
+            rem_s = f"{picked_rem*100:.0f}%" if picked_rem is not None else "?"
+            log(f"[SLOT SELECT] Isolated run using slot {picked[0]} (rem={rem_s}, active={active_name}) for model={requested_model or 'default'}")
+            return ep_root, ep_tok, ep_env, ep_root
+        return None, ACTIVE_TOKEN, os.environ.copy(), None
+
+    try:
+        sess_root = f"/home/vibecodetm/.gemini_sessions/{target_conv_id}"
+        sess_cli = f"{sess_root}/.gemini/antigravity-cli"
+        os.makedirs(sess_cli, exist_ok=True)
+        if os.geteuid() == 0:
+            try:
+                shutil.chown(sess_root, user="vibecodetm", group="vibecodetm")
+                shutil.chown(os.path.dirname(sess_cli), user="vibecodetm", group="vibecodetm")
+                shutil.chown(sess_cli, user="vibecodetm", group="vibecodetm")
+            except Exception:
+                pass
+
+        token_path = f"{sess_cli}/antigravity-oauth-token"
+        active_name, _ = identify_slot_by_token_file(slots or [], ACTIVE_TOKEN)
+        sess_slot_name, _ = identify_slot_by_token_file(slots or [], token_path)
+
+        # Keep current session slot while healthy, compatible, and above quota threshold (Cache First)
+        src_choice = select_best_healthy_slot(
+            slots or [],
+            requested_model=requested_model,
+            prefer_slot=sess_slot_name or active_name,
+            strict_model=strict_model,
+            health=health,
+        )
+        if src_choice:
+            chosen_name, chosen_path = src_choice
+            cur_info = health.get(sess_slot_name, {}) if sess_slot_name else {}
+            cur_is_bad = (not sess_slot_name) or bool(cur_info.get("needs_verification") or cur_info.get("status") == "needs_verification")
+            cur_unsupported = bool(sess_slot_name and requested_model and not slot_supports_model(sess_slot_name, requested_model, health))
+            cur_bucket_ready = is_slot_bucket_ready(cur_info, bucket) if sess_slot_name else False
+            can_upgrade_slot = chosen_name != sess_slot_name and slot_supports_model(chosen_name, requested_model, health)
+            need_switch = (
+                (not os.path.exists(token_path))
+                or cur_is_bad
+                or (cur_unsupported and can_upgrade_slot)
+                or ((not cur_bucket_ready) and chosen_name != sess_slot_name)
+            )
+            if need_switch:
+                refresh_token_file(chosen_path)
+                with open(chosen_path, "r") as cf:
+                    c_data = cf.read()
+                with open(token_path, "w") as st_f:
+                    st_f.write(c_data)
+                os.chmod(token_path, 0o600)
+                if os.geteuid() == 0:
+                    shutil.chown(token_path, user="vibecodetm", group="vibecodetm")
+                if sess_slot_name and sess_slot_name != chosen_name:
+                    old_rem = get_slot_bucket_rem(cur_info, bucket)
+                    new_rem = get_slot_bucket_rem(health.get(chosen_name, {}), bucket)
+                    old_s = f"{old_rem*100:.0f}%" if old_rem is not None else "?"
+                    new_s = f"{new_rem*100:.0f}%" if new_rem is not None else "?"
+                    tag = "[PROACTIVE QUOTA SWITCH]" if (not cur_bucket_ready and not cur_is_bad and not cur_unsupported) else "[SESSION SLOT SWITCH]"
+                    log(f"{tag} Session {target_conv_id}: {sess_slot_name} (rem={old_s}) -> {chosen_name} (rem={new_s}) model={requested_model or 'default'} bucket={bucket}")
+        elif os.path.exists(ACTIVE_TOKEN) and not os.path.exists(token_path):
+            with open(ACTIVE_TOKEN, "r") as at_f:
+                at_data = at_f.read()
+            with open(token_path, "w") as st_f:
+                st_f.write(at_data)
+            os.chmod(token_path, 0o600)
+            if os.geteuid() == 0:
+                shutil.chown(token_path, user="vibecodetm", group="vibecodetm")
+
+        global_cli = "/home/vibecodetm/.gemini/antigravity-cli"
+        for item in ["settings.json", "cache", "conversations"]:
+            src = f"{global_cli}/{item}"
+            dst = f"{sess_cli}/{item}"
+            if os.path.exists(src) and not os.path.lexists(dst):
+                try:
+                    os.symlink(src, dst)
+                except Exception:
+                    pass
+
+        # Session config and symlinks for skills and mcp_config.json
+        sess_cfg = f"{sess_root}/.gemini/config"
+        os.makedirs(sess_cfg, exist_ok=True)
+        if os.geteuid() == 0:
+            try:
+                shutil.chown(sess_cfg, user="vibecodetm", group="vibecodetm")
+            except Exception:
+                pass
+
+        global_cfg = "/home/vibecodetm/.gemini/config"
+        for item in ["skills", "mcp_config.json", "plugins"]:
+            src = f"{global_cfg}/{item}"
+            dst = f"{sess_cfg}/{item}"
+            if os.path.islink(dst):
+                try:
+                    if os.readlink(dst) != src:
+                        os.unlink(dst)
+                        if os.path.exists(src):
+                            os.symlink(src, dst)
+                except Exception:
+                    pass
+            elif os.path.exists(dst):
+                try:
+                    if os.path.isfile(dst):
+                        os.remove(dst)
+                    elif os.path.isdir(dst):
+                        shutil.rmtree(dst)
+                    if os.path.exists(src):
+                        os.symlink(src, dst)
+                except Exception:
+                    pass
+            else:
+                if os.path.exists(src):
+                    try:
+                        os.symlink(src, dst)
+                    except Exception:
+                        pass
+
+        global_ssh = "/home/vibecodetm/.ssh"
+        sess_ssh = f"{sess_root}/.ssh"
+        if os.path.exists(global_ssh) and not os.path.lexists(sess_ssh):
+            try:
+                os.symlink(global_ssh, sess_ssh)
+            except Exception:
+                pass
+
+        for doc_name in ["AGENTS.md", "MEMORY.md"]:
+            g_doc = f"/home/vibecodetm/{doc_name}"
+            s_doc = f"{sess_root}/{doc_name}"
+            if os.path.exists(g_doc) and not os.path.lexists(s_doc):
+                try:
+                    os.symlink(g_doc, s_doc)
+                except Exception:
+                    pass
+
+        link_shared_caches(sess_root)
+
+        env = os.environ.copy()
+        env["HOME"] = sess_root
+        return sess_root, token_path, env, None
+    except Exception as e:
+        log(f"[SESSION ENV SETUP ERROR] {e}")
+        return None, ACTIVE_TOKEN, os.environ.copy(), None
+
+def get_current_slot_index(slots, active_token_file=ACTIVE_TOKEN):
+    if not os.path.exists(active_token_file) or not slots:
+        return 0
+    try:
+        with open(active_token_file, "r") as f:
+            cur_data = json.load(f)
+        cur_refresh = cur_data.get("token", {}).get("refresh_token")
+        for idx, (sname, spath) in enumerate(slots):
+            try:
+                with open(spath, "r") as sf:
+                    s_data = json.load(sf)
+                if s_data.get("token", {}).get("refresh_token") == cur_refresh:
+                    return idx
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return 0
+
+def switch_to_slot(slot_name, slot_path, target_token_path=ACTIVE_TOKEN):
+    try:
+        refresh_token_file(slot_path)
+        with open(slot_path, "r") as f:
+            content = f.read()
+
+        os.makedirs(os.path.dirname(target_token_path), exist_ok=True)
+        with open(target_token_path, "w") as f:
+            f.write(content)
+        os.chmod(target_token_path, 0o600)
+        if os.geteuid() == 0:
+            try:
+                shutil.chown(target_token_path, user="vibecodetm", group="vibecodetm")
+            except Exception:
+                pass
+        log(f"[ROTATION] Switched isolated token {target_token_path} -> slot {slot_name}")
+        return True
+    except Exception as e:
+        log(f"Failed to switch to {slot_name}: {e}")
+        return False
+
+def rotate_to_next_slot(slots, target_token_path=ACTIVE_TOKEN, requested_model=None, exclude_slots=None, strict_model=False, health=None):
+    if len(slots) <= 1:
+        return None
+    try:
+        lock_fd = os.open(LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o666)
+        with os.fdopen(lock_fd, "r+") as lock_f:
+            fcntl.flock(lock_f, fcntl.LOCK_EX)
+            try:
+                try:
+                    os.chmod(LOCK_FILE, 0o666)
+                    if os.geteuid() == 0:
+                        shutil.chown(LOCK_FILE, user="vibecodetm", group="vibecodetm")
+                except Exception:
+                    pass
+                cur_name, _ = identify_slot_by_token_file(slots, target_token_path)
+                excl = set(exclude_slots or ())
+                if cur_name:
+                    excl.add(cur_name)
+                picked = select_best_healthy_slot(
+                    slots,
+                    requested_model=requested_model,
+                    exclude_slots=excl,
+                    strict_model=strict_model,
+                    health=health,
+                )
+                if not picked:
+                    return None
+                next_name, next_path = picked
+                if switch_to_slot(next_name, next_path, target_token_path):
+                    return next_name, next_path
+            finally:
+                fcntl.flock(lock_f, fcntl.LOCK_UN)
+    except Exception as e:
+        log(f"Rotation lock error: {e}")
+    return None
+
+def is_quota_exhausted(output):
+    if not output:
+        return False
+    low = output.lower()
+    if any(p.lower() in low for p in QUOTA_PATTERNS):
+        return True
+
+    # Inspect JSON response bodies or embedded JSON for quota/rate-limit errors
+    if "{" in output:
+        json_candidates = []
+        s_idx = output.find("{")
+        e_idx = output.rfind("}")
+        if s_idx != -1 and e_idx > s_idx:
+            json_candidates.append(output[s_idx:e_idx+1])
+
+        for line in output.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            ls = line.find("{")
+            le = line.rfind("}")
+            if ls != -1 and le > ls:
+                json_candidates.append(line[ls:le+1])
+
+        for raw in json_candidates:
+            try:
+                obj = json.loads(raw)
+                err = obj.get("error", obj)
+                if isinstance(err, dict):
+                    code = err.get("code")
+                    status = str(err.get("status", "")).upper()
+                    msg = str(err.get("message", "")).lower()
+                    if code == 429 or status == "RESOURCE_EXHAUSTED":
+                        return True
+                    if any(p.lower() in msg for p in QUOTA_PATTERNS):
+                        return True
+            except Exception:
+                pass
+    return False
+
+def is_transient_error(output):
+    low = output.lower()
+    return any(p.lower() in low for p in TRANSIENT_PATTERNS)
+
+def calculate_backoff(attempt, base_delay=BASE_INTERVAL, multiplier=BACKOFF_MULTIPLIER, max_delay=MAX_INTERVAL, jitter_ratio=JITTER_RATIO):
+    raw_delay = min(base_delay * (multiplier ** attempt), max_delay)
+    spread = raw_delay * jitter_ratio
+    jittered = raw_delay + random.uniform(-spread, spread)
+    return round(max(1.0, min(jittered, max_delay)), 2)
+
+def is_turn_completed_successfully(proc, stdout_chunks, target_conv_id):
+    if proc.returncode != 0:
+        return False
+
+    # Check 1: In stream-json mode, did we receive a completed PLANNER_RESPONSE with status DONE?
+    for line in reversed(stdout_chunks):
+        line = line.strip()
+        if not line:
+            continue
+        if '"type":"PLANNER_RESPONSE"' in line and '"status":"DONE"' in line:
+            return True
+
+    # Check 2: Inspect transcript.jsonl for target_conv_id or newest brain transcript
+    cand_paths = []
+    if target_conv_id:
+        cand_paths.extend(glob.glob(f"/home/vibecodetm/.gemini_sessions/{target_conv_id}/.gemini/*/brain/*/.system_generated/logs/transcript.jsonl"))
+        cand_paths.append(f"/home/vibecodetm/.gemini/antigravity-cli/brain/{target_conv_id}/.system_generated/logs/transcript.jsonl")
+    cand_paths.extend(sorted(glob.glob("/home/vibecodetm/.gemini/antigravity-cli/brain/*/.system_generated/logs/transcript.jsonl"), key=os.path.getmtime, reverse=True)[:3])
+
+    for p in cand_paths:
+        if os.path.exists(p) and os.path.getsize(p) > 0:
+            try:
+                with open(p, "rb") as f:
+                    f.seek(max(0, os.path.getsize(p) - 8192))
+                    lines = f.read().decode("utf-8", errors="ignore").strip().splitlines()
+                    for line in reversed(lines):
+                        if not line.strip():
+                            continue
+                        try:
+                            step = json.loads(line)
+                            if step.get("status") == "DONE" and step.get("type") == "PLANNER_RESPONSE":
+                                return True
+                        except Exception:
+                            continue
+            except Exception:
+                pass
+
+    return False
+
+current_active_proc = None
+
+def setup_graceful_signals():
+    def _sig_handler(signum, frame):
+        global current_active_proc
+        try:
+            log(f"[SIGNAL] Caught signal {signum}, performing graceful shutdown...")
+        except Exception:
+            pass
+        p = current_active_proc
+        if p and p.poll() is None:
+            try:
+                p.terminate()
+                p.wait(timeout=2.0)
+            except Exception:
+                try:
+                    p.kill()
+                except Exception:
+                    pass
+        sys.exit(128 + signum)
+
+    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        try:
+            signal.signal(s, _sig_handler)
+        except Exception:
+            pass
+
+
+AUTO_RUSSIAN_SYNONYMS = {
+    'товар': ['product', 'item', 'part', 'catalog', 'CreateItemModal'],
+    'запчаст': ['part', 'item', 'spare', 'PartsTable'],
+    'склад': ['warehouse', 'stock', 'batch', 'inventory', 'supplier-order', 'CreateSupplierOrderModal'],
+    'поставщик': ['supplier', 'supplier-order', 'SupplierOrderModal'],
+    'заказ поставщик': ['supplier-order', 'SupplierOrder'],
+    'инн': ['inn', 'dadata', 'counterparty', 'company', 'InnLookup'],
+    'компани': ['company', 'counterparty', 'client'],
+    'сделк': ['deal', 'lead', 'crm'],
+    'наряд': ['repair', 'work-order', 'service-order', 'Act'],
+    'клиент': ['client', 'customer', 'contact'],
+    'оплат': ['payment', 'billing', 'invoice', 'Transaction'],
+    'счет': ['invoice', 'bill', 'receipt'],
+    'таблиц': ['table', 'grid', 'datatable'],
+    'модалк': ['modal', 'dialog', 'drawer'],
+    'форм': ['form', 'editor', 'sheet']
+}
+
+def find_project_capabilities_file():
+    candidates = [
+        os.path.join(os.getcwd(), ".vibecodetm-memory", "CAPABILITIES.json"),
+        os.path.join(os.path.dirname(os.getcwd()), ".vibecodetm-memory", "CAPABILITIES.json"),
+    ]
+    for c in candidates:
+        if os.path.exists(c):
+            return c
+    return None
+
+def find_matched_components_for_prompt(prompt_text, cap_path):
+    if not cap_path or not os.path.exists(cap_path):
+        return []
+    try:
+        with open(cap_path, 'r', encoding='utf-8') as f:
+            cap = json.load(f)
+    except Exception:
+        return []
+    components = cap.get('components', [])
+    if not components:
+        return []
+    text_low = prompt_text.lower()
+    search_keywords = set()
+    for ru_word, eng_syns in AUTO_RUSSIAN_SYNONYMS.items():
+        if ru_word in text_low:
+            for s in eng_syns:
+                search_keywords.add(s.lower())
+    matched = []
+    seen = set()
+    for c in components:
+        c_name = c.get('name', '')
+        c_path = c.get('file', '')
+        c_labels = ' '.join(c.get('labels', [])).lower()
+        key = f"{c_name}:{c_path}"
+        if key in seen:
+            continue
+        hit = False
+        for kw in search_keywords:
+            if kw in c_name.lower() or kw in c_path.lower() or kw in c_labels:
+                hit = True
+                break
+        if not hit:
+            for ru_word in AUTO_RUSSIAN_SYNONYMS:
+                if ru_word in text_low and ru_word in c_labels:
+                    hit = True
+                    break
+        if hit:
+            seen.add(key)
+            matched.append(c)
+    return matched[:6]
+
+def enrich_user_prompt_if_needed(stdin_str):
+    if not stdin_str:
+        return stdin_str
+    try:
+        lines = stdin_str.splitlines(keepends=True)
+        modified = False
+        new_lines = []
+        for line in lines:
+            trimmed = line.strip()
+            if not trimmed or not (trimmed.startswith("{") and trimmed.endswith("}")):
+                new_lines.append(line)
+                continue
+            try:
+                obj = json.loads(trimmed)
+            except Exception:
+                new_lines.append(line)
+                continue
+
+            if obj.get("type") == "USER_INPUT" and "content" in obj:
+                content = obj["content"]
+
+                # 1. Anti-Reinvention & Existing Components Enforcer
+                if "АНТИ-ВЕЛОСИПЕД" not in content and "СУЩЕСТВУЮЩИЕ ГОТОВЫЕ КОМПОНЕНТЫ" not in content and len(content.strip()) > 10:
+                    cap_file = find_project_capabilities_file()
+                    matched_comps = find_matched_components_for_prompt(content, cap_file) if cap_file else []
+                    if matched_comps:
+                        comp_lines = [f"- {c['name']} (`{c.get('file','')}`)" for c in matched_comps]
+                        comp_enforcer = (
+                            "\n\n[Автоконвейер: Анти-велосипед & Существующие компоненты]\n"
+                            "КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО писать новые формы/модалки/таблицы с нуля, если в проекте есть готовые аналоги!\n"
+                            "Перед написанием кода ОБЯЗАТЕЛЬНО открой .vibecodetm-memory/COMPONENTS_MAP.md.\n"
+                            "В проекте уже найдены готовые компоненты для этой задачи:\n"
+                            + "\n".join(comp_lines) + "\n"
+                            "ТЫ ОБЯЗАН импортировать и переиспользовать их, не создавая дублирующие компоненты!\n"
+                        )
+                        if "</USER_REQUEST>" in content:
+                            content = content.replace("</USER_REQUEST>", comp_enforcer + "\n</USER_REQUEST>")
+                        else:
+                            content = content + comp_enforcer
+                        obj["content"] = content
+                        modified = True
+                        log(f"[PROMPT ENRICH] Enriched raw prompt with {len(matched_comps)} matched existing components")
+
+                # 2. Mandatory Skills Enforcer for raw user prompts
+                if "view_file" not in content and "АКТИВИРОВАННЫЕ СКИЛЛЫ" not in content and len(content.strip()) > 10:
+                    rec_skills = []
+                    text_low = content.lower()
+                    if any(k in text_low for k in ["инн", "dadata", "api", "эндпоинт", "вебхук", "интеграц", "оплат", "платеж", "банк", "счет", "крипто", "телеграм", "бот"]):
+                        rec_skills.extend(["api-connector-builder", "api-design"])
+                    if any(k in text_low for k in ["кнопк", "модалк", "форм", "таблиц", "диалог", "шторк", "селект", "компонент", "ui", "инпут", "поп-ап"]):
+                        rec_skills.extend(["shadcn-21st", "ui-ux-pro-max"])
+                    if any(k in text_low for k in ["баз", "бд", "sql", "миграц", "rls", "postgres", "транзакц"]):
+                        rec_skills.append("postgres-rls-multitenant")
+                    if any(k in text_low for k in ["баг", "ошибк", "почин", "не работа", "исправ", "ревью", "утечк", "тормоз"]):
+                        rec_skills.append("code-review")
+                    
+                    seen_s = set()
+                    uniq_skills = []
+                    for s in rec_skills:
+                        if s not in seen_s:
+                            seen_s.add(s)
+                            uniq_skills.append(s)
+                        if len(uniq_skills) >= 3:
+                            break
+                    
+                    if uniq_skills:
+                        skill_enforcer = (
+                            "\n\n[Автоконвейер: Обязательные скиллы задачи]\n"
+                            "Перед генерацией кода ты ОБЯЗАН вызвать view_file для подходящих скиллов:\n"
+                            + "\n".join(f"- ~/.gemini/config/skills/{s}/SKILL.md" for s in uniq_skills) + "\n"
+                        )
+                        if "</USER_REQUEST>" in content:
+                            content = content.replace("</USER_REQUEST>", skill_enforcer + "\n</USER_REQUEST>")
+                        else:
+                            content = content + skill_enforcer
+                        obj["content"] = content
+                        modified = True
+                        log(f"[PROMPT ENRICH] Enriched raw prompt with skills: {uniq_skills}")
+                content = obj["content"]
+                # Project Memory & Context Continuity Enforcer
+                if "PROJECT_MEMORY" not in content and "docs/PROJECT_MEMORY.md" not in content and len(content.strip()) > 15:
+                    memory_enforcer = (
+                        "\n\n[Автоконвейер: Память проекта и непрерывность контекста]\n"
+                        "1. ШАГ 0 (ОБЯЗАТЕЛЬНО): Проверь наличие docs/PROJECT_MEMORY.md и последние коммиты git log -n 5. "
+                        "Если docs/PROJECT_MEMORY.md существует — прочитай его через read_file/view_file, чтобы знать текущую архитектуру, порты, выполненные задачи и договоренности.\n"
+                        "2. ФИНАЛЬНЫЙ ШАГ (ПРИ СДАЧЕ): Обнови или создай docs/PROJECT_MEMORY.md, зафиксировав: что сделано, измененные файлы/порты/сервисы, root cause проблем и живой статус системы.\n"
+                    )
+                    if "</USER_REQUEST>" in content:
+                        content = content.replace("</USER_REQUEST>", memory_enforcer + "\n</USER_REQUEST>")
+                    else:
+                        content = content + memory_enforcer
+                    obj["content"] = content
+                    modified = True
+                    log(f"[PROMPT ENRICH] Enriched prompt with PROJECT_MEMORY enforcer")
+
+                low = content.lower()
+                layout_stems = ["выровн", "верстк", "выравниван", "адаптив", "криво", "косо", "поправь стиль", "поправить стиль", "поправь верстк", "поправить верстк", "отступ", "сетк", "разметк"]
+                has_layout = any(s in low for s in layout_stems)
+                if has_layout and "web-page-reviewer" not in content and "view_file" not in content:
+                    layout_enforcer = (
+                        "\n\n[Автоконвейер: Навык верстки и адаптивности]\n"
+                        "Перед изменением кода ты ОБЯЗАН вызвать view_file для скилла ~/.gemini/config/skills/web-page-reviewer/SKILL.md и ~/.gemini/config/skills/ui-ux-pro-max/SKILL.md.\n"
+                        "1. Найди файлы разметки и стилей проекта (HTML, TSX, JSX, Vue, Svelte, CSS).\n"
+                        "2. Выровняй сетку (flex/grid, items-center, justify-between, gap, auto margins, padding, fluid max-w контейнеры).\n"
+                        "3. Кнопки и микро-UI: кнопки в группе обязаны иметь одинаковую высоту (h-10 / 40px), строго inline-flex items-center justify-center gap-2, на кнопках whitespace-nowrap (текст не должен убого ломаться на 2 строки), текст ровно по центру кнопки.\n"
+                        "4. Обеспечь адаптивность под мобильные экраны (375-390px): устрани горизонтальный скролл страницы, проверь тач-зоны 44px.\n"
+                        "5. СТРОГО сохраняй фирменную тему проекта: не перекрашивай светлую тему в черную (#09090b).\n"
+                        "6. Проверь результат через check-mobile-ui или в браузере!\n"
+                    )
+                    if "</USER_REQUEST>" in content:
+                        obj["content"] = content.replace("</USER_REQUEST>", layout_enforcer + "\n</USER_REQUEST>")
+                    else:
+                        obj["content"] = content + layout_enforcer
+                    modified = True
+                    log(f"[PROMPT ENRICH] Enriched raw layout prompt with web-page-reviewer skill enforcer")
+            new_lines.append(json.dumps(obj, ensure_ascii=False) + ("\n" if line.endswith("\n") else ""))
+        if modified:
+            return "".join(new_lines)
+    except Exception as e:
+        log(f"[PROMPT ENRICH ERROR] {e}")
+    return stdin_str
+
+MERGE_CONFLICT_KEYWORDS = [
+    "git merge",
+    "diff того, что пришло",
+    "автослияние сходится по тексту",
+    "конфликты в файлах",
+    "конфликт слияния",
+    "разреши конфликт",
+    "разруливание git merge",
+]
+
+def is_merge_conflict_request(args, stdin_data):
+    texts = []
+    if stdin_data:
+        texts.append(stdin_data.lower())
+    for a in args:
+        texts.append(str(a).lower())
+    for kw in MERGE_CONFLICT_KEYWORDS:
+        kw_l = kw.lower()
+        if any(kw_l in t for t in texts):
+            return True
+    return False
+
+def ensure_stream_json_result(current_args, stdout_chunks):
+    is_stream_json = any("stream-json" in str(a) for a in current_args)
+    if not is_stream_json:
+        return "".join(stdout_chunks)
+    has_result = any(('"type":"result"' in l or '"type": "result"' in l) for l in stdout_chunks)
+    if not has_result:
+        result_event = json.dumps({
+            "type": "result",
+            "subtype": "success",
+            "result": "Completed successfully",
+            "status": "DONE"
+        }) + "\n"
+        sys.stdout.write(result_event)
+        sys.stdout.flush()
+        stdout_chunks.append(result_event)
+        log("[STREAM-JSON FIX] Emitted synthesized type:result success event for clean exit code 0")
+    return "".join(stdout_chunks)
+
+def execute_with_resilience(real_bin, args, slots, target_conv_id=None):
+    current_args = list(args)
+    # Proactively compact session before launch if transcript is large
+    if target_conv_id:
+        try:
+            for b_root in [f"/home/vibecodetm/.gemini_sessions/{target_conv_id}/.gemini/antigravity-cli/brain", "/home/vibecodetm/.gemini/antigravity-cli/brain"]:
+                t_cand = os.path.join(b_root, target_conv_id, ".system_generated", "logs", "transcript.jsonl")
+                if os.path.exists(t_cand) and os.path.getsize(t_cand) > 250 * 1024:
+                    if "/opt/vibecodetm-engines/bin" not in sys.path:
+                        sys.path.insert(0, "/opt/vibecodetm-engines/bin")
+                    from context_compactor import compact_session
+                    compact_session(target_conv_id, keep_recent=4, backup=False)
+                    log(f"[PRE-FLIGHT COMPACT] Compacted session {target_conv_id} before run ({os.path.getsize(t_cand)//1024}KB) to prevent stream drops")
+                    break
+        except Exception as e:
+            log(f"[PRE-FLIGHT COMPACT ERROR] {e}")
+
+    stdin_data = None
+    has_input_fmt = any(a.startswith("--input-format") for a in current_args)
+    has_prompt_flag = any(a in ("-p", "--print") or a.startswith("-p=") or a.startswith("--print=") for a in current_args)
+    if has_input_fmt or (not sys.stdin.isatty() and not has_prompt_flag):
+        try:
+            import select
+            r, _, _ = select.select([sys.stdin], [], [], 0.5)
+            if r:
+                stdin_data = sys.stdin.read()
+                if has_input_fmt:
+                    stdin_data = enrich_user_prompt_if_needed(stdin_data)
+        except Exception as e:
+            log(f"stdin read error: {e}")
+
+    # Detect merge conflict / audit prompts:
+    if is_merge_conflict_request(current_args, stdin_data):
+        log("[MERGE DETECTED] Conflict resolution / merge prompt detected. Optimizing args...")
+        clean_args = []
+        skip_next = False
+        for a in current_args:
+            if skip_next:
+                skip_next = False
+                continue
+            if a in ("--resume", "-r") or a.startswith("--resume="):
+                continue
+            if a in ("--conversation", "-c", "--conversation-id"):
+                skip_next = True
+                continue
+            if a.startswith("--conversation=") or a.startswith("--conversation-id="):
+                continue
+            clean_args.append(a)
+        current_args = clean_args
+        target_conv_id = None
+        current_args = switch_args_model(current_args, "claude-sonnet-4-6")
+        log(f"[MERGE OPTIMIZATION] Stripped resume/conversation, switched model to claude-sonnet-4-6. Args: {current_args}")
+
+    tried_slots = set()
+    caller_home = os.environ.get("HOME", "")
+    is_custom_home = bool(not target_conv_id and caller_home and caller_home not in ("/home/vibecodetm", "/root", "/"))
+    initial_req_model = get_current_model_from_args(current_args)
+    premium_fallback_used = False
+    initial_health = None
+
+    if not is_custom_home and slots:
+        current_args, req_model, premium_fallback_used, initial_health, initial_err = resolve_initial_model_and_health(
+            slots, current_args
+        )
+        if initial_err:
+            return 1, "", initial_err + "\n"
+    else:
+        req_model = initial_req_model
+
+    sess_root, token_path, sess_env, ephemeral_root = setup_session_environment(
+        target_conv_id, slots=slots, requested_model=req_model, health=initial_health
+    )
+    max_total_attempts = max(MAX_503_ATTEMPTS, len(slots) * 2 + 4)
+    net_retries = 0
+    observed_conv_id = target_conv_id
+    sent_init_event = False
+    observed_progress_steps = 0
+    retry_stdin = None
+
+    try:
+        for attempt in range(max_total_attempts):
+            cur_slot_name, cur_slot_path = identify_slot_by_token_file(slots, token_path)
+            if cur_slot_name:
+                refresh_ok = refresh_token_file(token_path)
+                if not refresh_ok and len(slots) > 1 and attempt < max_total_attempts - 1:
+                    log(f"[TOKEN REFRESH FAILED] Slot {cur_slot_name} could not refresh token. Flagging & rotating...")
+                    update_slot_health(cur_slot_name, {
+                        "status": "needs_verification",
+                        "needs_verification": True,
+                        "error_code": 401,
+                        "message": "OAuth refresh failed (re-authentication required).",
+                        "email": get_email_from_token_file(cur_slot_path),
+                    })
+                    tried_slots.add(cur_slot_name)
+                    if not target_conv_id and not ephemeral_root:
+                        sess_root, token_path, sess_env, ephemeral_root = setup_session_environment(
+                            None, slots=slots, requested_model=req_model, force_ephemeral=True
+                        )
+                    rotate_to_next_slot(
+                        slots,
+                        target_token_path=token_path,
+                        requested_model=req_model,
+                        exclude_slots=tried_slots,
+                        strict_model=is_v4_model(req_model),
+                    )
+                    continue
+            elif os.path.exists(token_path):
+                refresh_token_file(token_path)
+
+            attempt_args = resolve_model_for_slot(cur_slot_name, current_args)
+            attempt_model = get_current_model_from_args(attempt_args) or req_model
+            attempt_stdin = retry_stdin if retry_stdin is not None else stdin_data
+
+            global current_active_proc
+            proc = subprocess.Popen(
+                [real_bin] + attempt_args,
+                stdin=subprocess.PIPE if attempt_stdin is not None else None,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                bufsize=1,
+                env=sess_env
+            )
+            current_active_proc = proc
+
+            if proc.stdin:
+                def _handle_stdin(p, initial_data, keep_reading):
+                    try:
+                        if initial_data is not None:
+                            p.stdin.write(initial_data)
+                            p.stdin.flush()
+                        if keep_reading:
+                            while True:
+                                if p.poll() is not None:
+                                    break
+                                try:
+                                    import select
+                                    r, _, _ = select.select([sys.stdin], [], [], 0.5)
+                                    if r:
+                                        chunk = sys.stdin.read(4096)
+                                        if not chunk:
+                                            break
+                                        p.stdin.write(chunk)
+                                        p.stdin.flush()
+                                except Exception:
+                                    break
+                    except Exception:
+                        pass
+                    finally:
+                        try:
+                            p.stdin.close()
+                        except Exception:
+                            pass
+                t_in = threading.Thread(target=_handle_stdin, args=(proc, attempt_stdin, has_input_fmt), daemon=True)
+                t_in.start()
+
+            stdout_chunks = []
+            stderr_chunks = []
+            suppressed_error_lines = []
+
+            def _read_stderr():
+                try:
+                    for eline in iter(proc.stderr.readline, ""):
+                        stderr_chunks.append(eline)
+                except Exception:
+                    pass
+
+            t_err = threading.Thread(target=_read_stderr, daemon=True)
+            t_err.start()
+
+            for line in iter(proc.stdout.readline, ""):
+                stdout_chunks.append(line)
+                line_cid, is_init_line, is_progress_line = extract_stream_meta(line)
+                if line_cid and not observed_conv_id:
+                    observed_conv_id = line_cid
+                if is_progress_line:
+                    observed_progress_steps += 1
+                if is_init_line:
+                    if sent_init_event:
+                        continue
+                    sent_init_event = True
+
+                is_err = False
+                if attempt < max_total_attempts - 1:
+                    if '"type":"PLANNER_RESPONSE"' not in line and '"type":"GENERIC"' not in line:
+                        if (
+                            is_quota_exhausted(line)
+                            or is_transient_error(line)
+                            or is_capacity_error(line)
+                            or is_account_blocked(line)
+                            or is_model_unrecognized(line)
+                        ):
+                            is_err = True
+                if is_err:
+                    suppressed_error_lines.append(line)
+                else:
+                    sys.stdout.write(line)
+                    sys.stdout.flush()
+
+            proc.wait()
+            current_active_proc = None
+            try:
+                t_err.join(timeout=2.0)
+            except Exception:
+                pass
+            stderr = "".join(stderr_chunks)
+            stdout = "".join(stdout_chunks)
+            combined = (stdout or "") + "\n" + (stderr or "")
+
+            turn_done = is_turn_completed_successfully(proc, stdout_chunks, target_conv_id)
+
+            # Success on returncode 0: clear transient health errors on this slot/bucket
+            if proc.returncode == 0:
+                if cur_slot_name:
+                    used_m = get_current_model_from_args(attempt_args)
+                    used_bucket = get_quota_bucket(used_m)
+                    patch = {
+                        "status": "ok",
+                        "needs_verification": False,
+                        "error_code": None,
+                        "message": None,
+                        "quota_cooldown_until": 0,
+                        "bucket_cooldowns": {used_bucket: 0},
+                        "email": get_email_from_token_file(cur_slot_path),
+                    }
+                    if used_m:
+                        low_m = used_m.lower()
+                        if any(low_m.startswith(p) for p in V4_MODEL_PREFIXES):
+                            patch["has_v4"] = True
+                        elif low_m in LEGACY_ONLY_MODELS:
+                            patch["has_v4"] = False
+                    update_slot_health(cur_slot_name, patch)
+                stdout = ensure_stream_json_result(attempt_args, stdout_chunks)
+                return 0, stdout, ""
+
+            # 0. Account verification required / 403 -> Preserve slot, flag alert for UI, skip & rotate
+            if is_account_blocked(combined) and not turn_done:
+                if cur_slot_name:
+                    short_msg = "PERMISSION_DENIED (403): Verify your Google account to continue."
+                    for line in combined.splitlines():
+                        if "AGY_ERROR:" in line:
+                            try:
+                                err_obj = json.loads(line.split("AGY_ERROR:", 1)[1].strip())
+                                if err_obj.get("short_error"):
+                                    short_msg = str(err_obj["short_error"])[:220]
+                                    break
+                            except Exception:
+                                pass
+                        elif "verify your account" in line.lower() or "validation_required" in line.lower():
+                            short_msg = line.strip()[:220]
+                            break
+                    log(f"[ACCOUNT BLOCKED] Slot {cur_slot_name} hit verification lock: {short_msg}")
+                    update_slot_health(cur_slot_name, {
+                        "status": "needs_verification",
+                        "needs_verification": True,
+                        "error_code": 403,
+                        "message": short_msg,
+                        "email": get_email_from_token_file(cur_slot_path),
+                    })
+                    tried_slots.add(cur_slot_name)
+                if len(slots) > 1 and attempt < max_total_attempts - 1:
+                    if not target_conv_id and not ephemeral_root:
+                        sess_root, token_path, sess_env, ephemeral_root = setup_session_environment(
+                            None, slots=slots, requested_model=req_model, force_ephemeral=True
+                        )
+                    rotated = rotate_to_next_slot(
+                        slots,
+                        target_token_path=token_path,
+                        requested_model=req_model,
+                        exclude_slots=tried_slots,
+                        strict_model=is_v4_model(req_model),
+                    )
+                    if rotated:
+                        continue
+
+            # 0b. Model catalog mismatch across rollouts (4.6 vs 5.5 / Gemini 4)
+            if is_model_unrecognized(combined) and not turn_done and attempt < max_total_attempts - 1:
+                cur_m = get_current_model_from_args(attempt_args) or ""
+                low_m = cur_m.lower()
+                log(f"[MODEL MISMATCH] Slot {cur_slot_name} rejected model '{cur_m}'")
+                if cur_slot_name:
+                    if any(low_m.startswith(p) for p in V4_MODEL_PREFIXES):
+                        update_slot_health(cur_slot_name, {"has_v4": False})
+                    elif low_m in LEGACY_ONLY_MODELS:
+                        update_slot_health(cur_slot_name, {"has_v4": True})
+                    tried_slots.add(cur_slot_name)
+
+                # Switch to another untried healthy slot that may support this model
+                wants_slot_hunt = any(low_m.startswith(p) for p in V4_MODEL_PREFIXES) or low_m in LEGACY_ONLY_MODELS
+                if wants_slot_hunt and len(slots) > 1:
+                    if not target_conv_id and not ephemeral_root:
+                        sess_root, token_path, sess_env, ephemeral_root = setup_session_environment(
+                            None, slots=slots, requested_model=cur_m, force_ephemeral=True
+                        )
+                    rotated = rotate_to_next_slot(
+                        slots,
+                        target_token_path=token_path,
+                        requested_model=cur_m,
+                        exclude_slots=tried_slots,
+                        strict_model=is_v4_model(cur_m),
+                    )
+                    if rotated:
+                        continue
+
+                mapped_m = TIER_EQUIV_MAP.get(low_m)
+                if mapped_m and mapped_m != cur_m:
+                    log(f"[MODEL REMAP] Remapping '{cur_m}' -> '{mapped_m}' on slot {cur_slot_name}")
+                    current_args = switch_args_model(current_args, mapped_m)
+                    req_model = mapped_m
+                    continue
+
+            # 1. Quota / Rate Limit exhaustion (429) -> Check live quota, preserve context, rotate strictly within compatible slots
+            if is_quota_exhausted(combined) and not turn_done:
+                bucket = get_quota_bucket(attempt_model)
+                now_i = int(time.time())
+                cd_reason = f"cooldown={QUOTA_COOLDOWN_SECONDS}s"
+                if cur_slot_name:
+                    cd_until = now_i + QUOTA_COOLDOWN_SECONDS
+                    live_q = fetch_slot_quotas(cur_slot_name, cur_slot_path, force=True) if cur_slot_path else None
+                    if isinstance(live_q, dict) and isinstance(live_q.get(bucket), dict):
+                        bq = live_q[bucket]
+                        rem = bq.get("rem")
+                        rts = int(bq.get("reset_ts") or 0)
+                        if rem is not None and rem <= QUOTA_MIN_FRACTION and rts > now_i:
+                            cd_until = rts
+                            cd_reason = f"exhausted rem={rem*100:.1f}% reset={format_ts_msk(rts)}"
+                        elif rem is not None and rem > 0.05:
+                            cd_until = now_i + BURST_COOLDOWN_SECONDS
+                            cd_reason = f"burst rate-limit rem={rem*100:.1f}% cooldown={BURST_COOLDOWN_SECONDS}s"
+                    update_slot_health(cur_slot_name, {"bucket_cooldowns": {bucket: cd_until}})
+                    tried_slots.add(cur_slot_name)
+
+                if attempt < max_total_attempts - 1:
+                    # Preserve turn-1 conversation state across account switch when local SQLite exists
+                    if not target_conv_id and observed_conv_id:
+                        conv_db = f"/home/vibecodetm/.gemini/antigravity-cli/conversations/{observed_conv_id}.db"
+                        if os.path.exists(conv_db):
+                            target_conv_id = observed_conv_id
+                            current_args = attach_conversation_arg(current_args, target_conv_id)
+                            old_ep = ephemeral_root
+                            sess_root, token_path, sess_env, ephemeral_root = setup_session_environment(
+                                target_conv_id, slots=slots, requested_model=req_model
+                            )
+                            if old_ep and old_ep != ephemeral_root and os.path.exists(old_ep):
+                                shutil.rmtree(old_ep, ignore_errors=True)
+                            log(f"[CONTEXT PRESERVED] Promoted turn-1 conversation {target_conv_id} for cross-account failover")
+
+                    if observed_progress_steps > 0 and target_conv_id:
+                        cont_text = "Continue from where you left off. Do not repeat already completed actions."
+                        if has_input_fmt:
+                            retry_stdin = json.dumps({"type": "USER_INPUT", "content": cont_text}, ensure_ascii=False) + "\n"
+                        else:
+                            current_args = replace_prompt_arg(current_args, cont_text)
+
+                    if not target_conv_id and not ephemeral_root:
+                        sess_root, token_path, sess_env, ephemeral_root = setup_session_environment(
+                            None, slots=slots, requested_model=req_model, force_ephemeral=True
+                        )
+
+                    strict_v4 = is_v4_model(req_model)
+                    cur_after_name, _ = identify_slot_by_token_file(slots, token_path)
+                    if cur_after_name and cur_after_name not in tried_slots and slot_supports_model(cur_after_name, req_model):
+                        rotated = (cur_after_name, token_path)
+                    else:
+                        rotated = rotate_to_next_slot(
+                            slots,
+                            target_token_path=token_path,
+                            requested_model=req_model,
+                            exclude_slots=tried_slots,
+                            strict_model=strict_v4,
+                        )
+
+                    if rotated:
+                        log(f"[QUOTA ROTATION] {cur_slot_name} ({cd_reason}) -> {rotated[0]} (model={req_model}, bucket={bucket}, conv={target_conv_id or 'new'})")
+                        time.sleep(1.0)
+                        continue
+
+                    # All compatible v4 slots exhausted for this bucket -> smart failover to sibling premium bucket
+                    if strict_v4:
+                        if not premium_fallback_used:
+                            fb_slot, fb_model = select_premium_fallback(slots, req_model)
+                            if fb_slot and fb_model:
+                                premium_fallback_used = True
+                                current_args = switch_args_model(current_args, fb_model)
+                                req_model = fb_model
+                                tried_slots = set()
+                                if switch_to_slot(fb_slot[0], fb_slot[1], token_path):
+                                    log(f"[PREMIUM FALLBACK] All v4 slots exhausted for bucket '{bucket}'. Failing over to '{fb_model}' on {fb_slot[0]} (conv={target_conv_id or 'new'})")
+                                    time.sleep(1.0)
+                                    continue
+                        err_msg = format_premium_exhaustion_error(slots, initial_req_model or req_model)
+                        log(f"[PREMIUM EXHAUSTED] {err_msg}")
+                        return 1, stdout, err_msg + "\n"
+
+            # 2. Capacity exhaustion or Transient 503 / stream drop
+            if (is_capacity_error(combined) or is_transient_error(combined)) and not turn_done and net_retries < MAX_503_ATTEMPTS - 1 and attempt < max_total_attempts - 1:
+                delay = calculate_backoff(net_retries)
+                net_retries += 1
+                log(f"[RESILIENCE RETRY] Transient 503 or capacity drop detected (attempt {attempt+1}, net_retry={net_retries}/{MAX_503_ATTEMPTS}, exit={proc.returncode}). Backing off for {delay}s...")
+
+                # Fallback model if Google cluster has no capacity or 503 persists
+                if is_capacity_error(combined) or attempt >= 1:
+                    cur_model = get_current_model_from_args(current_args) or "claude-sonnet-4-6"
+                    fallbacks = MODEL_CAPACITY_FALLBACKS.get(cur_model, MODEL_CAPACITY_FALLBACKS["default"])
+                    next_model = None
+                    for fb in fallbacks:
+                        if fb != cur_model and slot_supports_model(cur_slot_name, fb):
+                            next_model = fb
+                            break
+                    if next_model and next_model != cur_model:
+                        log(f"[CAPACITY FALLBACK] Overload on {cur_model}. Switching to {next_model} for retry attempt {attempt+2}...")
+                        current_args = switch_args_model(current_args, next_model)
+                        req_model = next_model
+
+                if target_conv_id:
+                    try:
+                        from context_compactor import compact_session
+                        compact_session(target_conv_id, keep_recent=3, backup=False)
+                    except Exception:
+                        pass
+
+                # Rotate to next healthy Google account slot
+                if len(slots) > 1:
+                    cur_m_now = get_current_model_from_args(current_args)
+                    if not target_conv_id and not ephemeral_root:
+                        sess_root, token_path, sess_env, ephemeral_root = setup_session_environment(
+                            None, slots=slots, requested_model=cur_m_now, force_ephemeral=True
+                        )
+                    log(f"[503 ROTATION] Retrying on next healthy Google account slot...")
+                    rotate_to_next_slot(
+                        slots,
+                        target_token_path=token_path,
+                        requested_model=cur_m_now,
+                        exclude_slots=tried_slots,
+                        strict_model=is_v4_model(cur_m_now),
+                    )
+
+                time.sleep(delay)
+                continue
+
+            # 3. Signal termination -> return real non-zero exit code instead of masking as 0
+            if proc.returncode is not None and proc.returncode < 0:
+                sig_num = -proc.returncode
+                log(f"[SIGNAL TERMINATION] Subprocess terminated by signal {sig_num}.")
+                return 128 + sig_num, stdout, stderr
+
+            # If all retries failed and there were suppressed error lines, flush them now
+            if suppressed_error_lines:
+                for l in suppressed_error_lines:
+                    sys.stdout.write(l)
+                sys.stdout.flush()
+
+            # Non-retryable error or exhausted attempts
+            return proc.returncode, stdout, stderr
+
+        return 1, "", "Max resilience retry attempts exceeded (Google 503 / Quota limit)"
+    finally:
+        if ephemeral_root and os.path.exists(ephemeral_root):
+            try:
+                shutil.rmtree(ephemeral_root, ignore_errors=True)
+            except Exception:
+                pass
+
+def get_target_conversation_id(args):
+    for i, a in enumerate(args):
+        if a == "--conversation" and i + 1 < len(args):
+            return args[i+1]
+        if a.startswith("--conversation="):
+            return a.split("=", 1)[1]
+        if a == "--resume" and i + 1 < len(args):
+            return args[i+1]
+        if a.startswith("--resume="):
+            return a.split("=", 1)[1]
+    return None
+
+def auto_untruncate_transcripts_and_stdout(stdout_text, target_conv_id=None):
+    # Do NOT rewrite transcript.jsonl back into bloated uncompacted state.
+    # Compacted transcripts protect Google API from stream drops.
+    # ONLY restore stdout_text if the final assistant response was clipped by CLI.
+    try:
+        if stdout_text and ("<truncated" in stdout_text or "[truncated" in stdout_text):
+            brain_dirs = [
+                "/home/vibecodetm/.gemini/antigravity-cli/brain",
+                "/home/vibecodetm/.gemini/antigravity/brain",
+            ]
+            brain_dirs.extend(glob.glob("/home/vibecodetm/.gemini_sessions/*/.gemini/antigravity-cli/brain"))
+            brain_dirs.extend(glob.glob("/home/vibecodetm/.gemini_sessions/*/.gemini/antigravity/brain"))
+            target_sessions = []
+            if target_conv_id:
+                for b in brain_dirs:
+                    tf = os.path.join(b, target_conv_id, ".system_generated", "logs", "transcript_full.jsonl")
+                    if os.path.exists(tf):
+                        target_sessions.append(tf)
+                        break
+
+            if not target_sessions:
+                now = time.time()
+                for b in brain_dirs:
+                    if not os.path.exists(b):
+                        continue
+                    for entry in os.scandir(b):
+                        if entry.is_dir():
+                            tf = os.path.join(entry.path, ".system_generated", "logs", "transcript_full.jsonl")
+                            if os.path.exists(tf):
+                                try:
+                                    if now - os.path.getmtime(tf) < 180:
+                                        target_sessions.append(tf)
+                                except Exception:
+                                    pass
+
+            if target_sessions:
+                target_sessions.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+                tf_path = target_sessions[0]
+                last_planner_full_content = None
+                with open(tf_path, "r", encoding="utf-8", errors="replace") as f:
+                    for line in f:
+                        line_str = line.strip()
+                        if line_str:
+                            try:
+                                s = json.loads(line_str)
+                                if s.get("type") == "PLANNER_RESPONSE" and s.get("content"):
+                                    last_planner_full_content = s.get("content")
+                            except Exception:
+                                pass
+                if last_planner_full_content and len(last_planner_full_content) > 100:
+                    log(f"[UNTRUNCATE] Replaced truncated stdout ({len(stdout_text)} bytes) with full content ({len(last_planner_full_content)} bytes)")
+                    stdout_text = last_planner_full_content + "\n"
+    except Exception as e:
+        log(f"[UNTRUNCATE ERROR] {e}")
+    return stdout_text
+
+def main():
+    setup_graceful_signals()
+    log(f"[INVOCATION] sys.argv: {sys.argv}")
+    ensure_binary_patched()
+
+    args = map_args(sys.argv[1:])
+
+    # Fast bypass for metadata flags and interactive auth login
+    if args and (args[0] in ("--version", "-v", "-h", "--help", "version", "help") or args[0] == "auth"):
+        os.execv(REAL_BIN, [REAL_BIN] + args)
+
+    ensure_worktree_symlinks()
+    slots = get_slots()
+
+    # Initialize ACTIVE_TOKEN safely only if missing; never overwrite explicit choice with unhealthy slot
+    if not os.path.exists(ACTIVE_TOKEN) and slots:
+        best = select_best_healthy_slot(slots)
+        if best:
+            switch_to_slot(best[0], best[1], ACTIVE_TOKEN)
+    elif os.path.exists(ACTIVE_TOKEN):
+        refresh_token_file(ACTIVE_TOKEN)
+
+    # Pure interactive TTY session launched manually by human without arguments
+    if sys.stdin.isatty() and sys.stdout.isatty() and len(args) == 0:
+        os.execv(REAL_BIN, [REAL_BIN] + args)
+
+    # All programmatic, daemon, session, and agent runner executions
+    target_conv_id = get_target_conversation_id(args)
+    retcode, stdout, stderr = execute_with_resilience(REAL_BIN, args, slots, target_conv_id)
+    if retcode != 0 and stderr:
+        sys.stderr.write(stderr)
+        sys.stderr.flush()
+
+    sys.exit(retcode)
+
+if __name__ == "__main__":
+    main()

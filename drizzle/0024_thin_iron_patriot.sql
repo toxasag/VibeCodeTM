@@ -1,0 +1,1 @@
+ALTER TABLE `sessions` ADD `base_ref` text;

@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# Claude Code CC-Switch Dynamic Wrapper for VibeCodeTM
+CONFIG_FILE="/home/vibecodetm/.claude/cc-switch.json"
+SETTINGS_FILE="/home/vibecodetm/.claude/settings.json"
+
+if [ -f "$CONFIG_FILE" ]; then
+    eval $(node -e '
+      try {
+        const c = JSON.parse(require("fs").readFileSync("/home/vibecodetm/.claude/cc-switch.json", "utf8"));
+        if (c.endpoint) console.log("CFG_ENDPOINT=" + JSON.stringify(c.endpoint));
+        if (c.apiKey) console.log("CFG_KEY=" + JSON.stringify(c.apiKey));
+        if (c.models) {
+          if (c.models.opus) console.log("CFG_OPUS=" + JSON.stringify(c.models.opus));
+          if (c.models.sonnet) console.log("CFG_SONNET=" + JSON.stringify(c.models.sonnet));
+          if (c.models.haiku) console.log("CFG_HAIKU=" + JSON.stringify(c.models.haiku));
+          if (c.models.fable) console.log("CFG_FABLE=" + JSON.stringify(c.models.fable));
+        }
+      } catch(e) {}
+    ' 2>/dev/null)
+fi
+
+BRIDGE_URL="http://127.0.0.1:4835"
+USE_BRIDGE=0
+if [[ "$CFG_ENDPOINT" == *"noirlight"* ]] || [[ "$CFG_ENDPOINT" == *"openai"* ]] || [[ -z "$CFG_ENDPOINT" ]]; then
+    USE_BRIDGE=1
+fi
+
+if [ "$USE_BRIDGE" -eq 1 ]; then
+    if ! curl -s -f -m 1 "$BRIDGE_URL/health" >/dev/null 2>&1; then
+        systemctl start claude-bridge 2>/dev/null || true
+    fi
+    export ANTHROPIC_BASE_URL="$BRIDGE_URL"
+else
+    export ANTHROPIC_BASE_URL="${CFG_ENDPOINT:-https://api.xpiki.com}"
+fi
+
+export ANTHROPIC_API_KEY="${CFG_KEY:-${ANTHROPIC_API_KEY:-}}"
+export ANTHROPIC_AUTH_TOKEN="${ANTHROPIC_AUTH_TOKEN:-$ANTHROPIC_API_KEY}"
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1"
+
+if [ -f "$SETTINGS_FILE" ]; then
+    node -e '
+      try {
+        const p = "/home/vibecodetm/.claude/settings.json";
+        const s = JSON.parse(require("fs").readFileSync(p, "utf8"));
+        if (!s.env) s.env = {};
+        s.env.ANTHROPIC_BASE_URL = process.env.ANTHROPIC_BASE_URL;
+        s.env.ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
+        s.env.ANTHROPIC_AUTH_TOKEN = process.env.ANTHROPIC_AUTH_TOKEN;
+        s.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1";
+        require("fs").writeFileSync(p, JSON.stringify(s, null, 2), "utf8");
+      } catch(e) {}
+    ' 2>/dev/null || true
+fi
+
+# Worktree symlinks for CLAUDE.md and AGENTS.md
+if [[ "$PWD" == *"/worktrees/"* ]]; then
+    if [ ! -e "$PWD/CLAUDE.md" ] && [ -f "/home/vibecodetm/.claude/CLAUDE.md" ]; then
+        ln -sf /home/vibecodetm/.claude/CLAUDE.md "$PWD/CLAUDE.md" 2>/dev/null || true
+    fi
+    if [ ! -e "$PWD/AGENTS.md" ] && [ -f "/home/vibecodetm/AGENTS.md" ]; then
+        ln -sf /home/vibecodetm/AGENTS.md "$PWD/AGENTS.md" 2>/dev/null || true
+    fi
+    if [ ! -e "$PWD/.vibecodetm-memory" ]; then
+        GIT_COMMON="$(git -C "$PWD" rev-parse --git-common-dir 2>/dev/null || true)"
+        if [ -n "$GIT_COMMON" ]; then
+            case "$GIT_COMMON" in
+                /*) ;;
+                *) GIT_COMMON="$PWD/$GIT_COMMON" ;;
+            esac
+            PROJ_ROOT="$(dirname "$(readlink -f "$GIT_COMMON" 2>/dev/null || echo "$GIT_COMMON")")"
+            if [ -d "$PROJ_ROOT/.vibecodetm-memory" ]; then
+                ln -sfn "$PROJ_ROOT/.vibecodetm-memory" "$PWD/.vibecodetm-memory" 2>/dev/null || true
+            fi
+        fi
+    fi
+fi
+
+map_model() {
+  local m="$(echo "$1" | tr '[:upper:]' '[:lower:]')"
+  case "$m" in
+    *opus*)   echo "${CFG_OPUS:-combo}" ;;
+    *sonnet*) echo "${CFG_SONNET:-qwen-omni-plus}" ;;
+    *haiku*)  echo "${CFG_HAIKU:-nemotron-bolt}" ;;
+    *fable*)  echo "${CFG_FABLE:-glm-5.3}" ;;
+    *)        echo "${CFG_SONNET:-${1:-qwen-omni-plus}}" ;;
+  esac
+}
+
+export ANTHROPIC_MODEL="$(map_model "$ANTHROPIC_MODEL")"
+
+NEW_ARGS=()
+SKIP_NEXT=0
+for ((i=1; i<=$#; i++)); do
+  if [ "$SKIP_NEXT" -eq 1 ]; then
+    SKIP_NEXT=0
+    continue
+  fi
+  ARG="${!i}"
+  if [ "$ARG" = "--model" ] || [ "$ARG" = "-m" ]; then
+    NEXT_INDEX=$((i+1))
+    NEXT_ARG="${!NEXT_INDEX}"
+    NEW_ARGS+=("$ARG" "$(map_model "$NEXT_ARG")")
+    SKIP_NEXT=1
+  elif [[ "$ARG" =~ ^--model=(.*)$ ]]; then
+    VAL="${BASH_REMATCH[1]}"
+    NEW_ARGS+=("--model=$(map_model "$VAL")")
+  else
+    NEW_ARGS+=("$ARG")
+  fi
+done
+
+REAL_BIN="/opt/vibecodetm-engines/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe"
+exec "$REAL_BIN" "${NEW_ARGS[@]}"

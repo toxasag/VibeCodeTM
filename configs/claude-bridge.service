@@ -1,0 +1,18 @@
+[Unit]
+Description=Claude Code to OpenAI API Bridge (VibeCodeTM)
+After=network.target
+
+[Service]
+Type=simple
+User=vibecodetm
+Group=vibecodetm
+WorkingDirectory=/opt/vibecodetm-server
+ExecStart=/usr/bin/node /opt/vibecodetm-server/claude-bridge.js
+Restart=always
+RestartSec=2
+Environment=NODE_ENV=production
+Environment=BRIDGE_PORT=4835
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

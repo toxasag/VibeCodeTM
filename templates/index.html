@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#0d0e12">
+    <title>VibeCode — Multi-Agent Studio</title>
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+    <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16.png">
+    <link rel="shortcut icon" href="/static/favicon.ico">
+    <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png">
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Inter"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'monospace'],
+                    },
+                    colors: {
+                        vibebg: '#0c0d12',
+                        sidebar: '#0f1016',
+                        cardbg: '#14161f',
+                        hoverbg: '#1a1d29',
+                        activepurple: '#5e48d8',
+                        accent: '#7c5cfc',
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <style>
+        body {
+            background-color: #0c0d12;
+            color: #d1d5db;
+            font-family: 'Inter', -apple-system, sans-serif;
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Subtle scrollbars */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.12);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.22);
+        }
+    </style>
+</head>
+<body class="h-full flex text-sm select-none antialiased">
+
+    <!-- Top Alert Notification (Скриншот: Связь с бэкендом восстановлена) -->
+    <div id="topBanner" class="fixed top-0 left-0 right-0 z-50 bg-[#161226] border-b border-[#2d2250] text-[#c0a8ff] text-[11px] px-4 py-0.5 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+            <span class="w-1.5 h-1.5 rounded-full bg-[#7c5cfc] animate-pulse"></span>
+            <span>• <strong>Связь с бэкендом восстановлена.</strong> Прерванные воркеры продолжат работу с сохранённой точки. (VPS 150.241.98.133)</span>
+        </div>
+        <button onclick="document.getElementById('topBanner').classList.add('hidden')" class="text-gray-400 hover:text-white">&times;</button>
+    </div>
+
+    <!-- MAIN APP LAYOUT (3 Columns: Left Sidebar | Center Board/Chat | Right Diff/Files) -->
+    <div class="flex w-full h-full pt-5">
+
+        <!-- ================= 1. LEFT SIDEBAR (Навигация и Сессии) ================= -->
+        <aside class="w-64 bg-[#0f1016] border-r border-[rgba(255,255,255,0.06)] flex flex-col justify-between shrink-0 h-full">
+            
+            <!-- Brand Header -->
+            <div class="px-3.5 py-3 border-b border-[rgba(255,255,255,0.06)] flex items-center gap-2.5 select-none bg-[#0c0d12]/50">
+                <img src="/static/vibecode-white.svg" alt="VibeCode Logo" class="w-5 h-5 object-contain" />
+                <div class="flex flex-col leading-none">
+                    <span class="font-bold text-sm tracking-tight text-white">VibeCode</span>
+                    <span class="text-[9px] text-zinc-500 font-mono mt-0.5">Team-Big</span>
+                </div>
+            </div>
+
+            <!-- Top Controls -->
+            <div class="p-2.5 border-b border-[rgba(255,255,255,0.06)] space-y-1.5">
+                <button onclick="createNewSessionDialog()" class="w-full flex items-center gap-2 text-gray-300 hover:text-white hover:bg-[#1a1d28] px-3 py-1.5 rounded-lg transition-colors text-xs font-medium">
+                    <svg class="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                    <span>Создать задачу</span>
+                </button>
+                <button onclick="openUploadProjectModal()" class="w-full flex items-center justify-between text-indigo-300 hover:text-white bg-[#191833] hover:bg-[#25224a] border border-indigo-900/50 px-3 py-1.5 rounded-lg transition-colors text-xs font-medium shadow-sm">
+                    <div class="flex items-center gap-2">
+                        <svg class="w-3.5 h-3.5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                        <span>Загрузить проект</span>
+                    </div>
+                    <span class="text-[9px] bg-indigo-500/20 text-indigo-300 font-mono px-1 rounded uppercase">.zip</span>
+                </button>
+                <div onclick="openUploadProjectModal()" class="text-[11px] text-gray-400 hover:text-gray-200 px-3 py-1 cursor-pointer flex items-center gap-1.5 truncate">
+                    <span class="text-gray-500">Проект на VPS:</span>
+                    <span id="activeProjectLabel" class="text-indigo-400 font-mono text-[10px] truncate">VibeCodeTM</span>
+                </div>
+                <div class="flex items-center justify-between bg-[#141620] px-3 py-1.5 rounded-lg border border-[rgba(255,255,255,0.05)] text-gray-400 text-xs">
+                    <div class="flex items-center gap-2">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                        <span>Поиск</span>
+                    </div>
+                    <kbd class="text-[10px] text-gray-500 bg-[#1c1f2e] px-1.5 py-0.5 rounded">⌘K</kbd>
+                </div>
+            </div>
+
+            <!-- Sessions List -->
+            <div class="flex-1 overflow-y-auto px-2 py-2 space-y-1">
+                <div class="flex items-center justify-between px-2 text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-1">
+                    <span>Сессии ☁️</span>
+                    <svg class="w-3.5 h-3.5 text-gray-500 cursor-pointer" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                </div>
+
+                <!-- Folder Group: vibecodetm -->
+                <div class="space-y-0.5">
+                    <div class="flex items-center justify-between px-2 py-1 text-xs text-gray-400 hover:text-gray-200 cursor-pointer">
+                        <div class="flex items-center gap-1.5 truncate">
+                            <span class="text-[10px]">▼</span>
+                            <span>📁 vibecodetm</span>
+                        </div>
+                        <span class="text-[10px] text-gray-600 font-mono">617</span>
+                    </div>
+
+                    <!-- Active Session: Привет (как на скриншоте 3) -->
+                    <div id="sidebarActiveSession" class="ml-3 px-2.5 py-1.5 rounded-lg bg-[#272147] text-white border border-[#48378d] flex items-center justify-between cursor-pointer">
+                        <div class="truncate">
+                            <div class="text-xs font-medium text-white flex items-center gap-1.5">
+                                <span class="w-1.5 h-1.5 rounded-full bg-[#7c5cfc] animate-pulse"></span>
+                                <span>Привет</span>
+                            </div>
+                            <div class="text-[10px] text-indigo-300">Solo идет работа...</div>
+                        </div>
+                        <span class="text-[10px] text-gray-400">#24</span>
+                    </div>
+
+                    <!-- History sessions list -->
+                    <div id="sessionsHistoryContainer" class="ml-3 space-y-0.5">
+                        <!-- Populated dynamically -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cursor UsageBar Quota Widget (v3.25.6 Component) -->
+            <div id="usageBarContainer" class="p-2 border-t border-[rgba(255,255,255,0.06)] bg-[#0f1016]"></div>
+
+            <!-- Bottom Left Tabs (Скриншот 3: Разговор, Доска, История, Статистика, Расход, Настройки) -->
+            <div class="p-1.5 border-t border-[rgba(255,255,255,0.06)] bg-[#0d0e14] space-y-0.5">
+                <button onclick="switchViewMode('chat')" id="tabBtnChat" class="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs text-gray-400 hover:text-gray-200 hover:bg-[#161822] transition">
+                    <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+                    <span>Разговор</span>
+                </button>
+                <button onclick="switchViewMode('board')" id="tabBtnBoard" class="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs bg-[#2b244d] text-white font-medium transition">
+                    <svg class="w-4 h-4 text-indigo-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2"/></svg>
+                    <span>Доска</span>
+                </button>
+                <button onclick="switchViewMode('history')" id="tabBtnHistory" class="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs text-gray-400 hover:text-gray-200 hover:bg-[#161822] transition">
+                    <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <span>История</span>
+                </button>
+                <button onclick="openStatsModal()" class="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs text-gray-400 hover:text-gray-200 hover:bg-[#161822] transition">
+                    <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+                    <span>Статистика</span>
+                </button>
+                <button onclick="openQuotaModal()" class="w-full flex items-center justify-between px-3 py-1.5 rounded-md text-xs text-gray-400 hover:text-gray-200 hover:bg-[#161822] transition">
+                    <div class="flex items-center gap-2.5">
+                        <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <span>Расход</span>
+                    </div>
+                    <span class="text-[10px] text-gray-500 font-mono">4.7k</span>
+                </button>
+                <button onclick="openSettingsModal()" class="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs text-gray-400 hover:text-gray-200 hover:bg-[#161822] transition">
+                    <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    <span>Настройки</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- ================= 2. CENTER WORKSPACE (Доска / Разговор) ================= -->
+        <main class="flex-1 flex flex-col bg-[#0c0d12] border-r border-[rgba(255,255,255,0.06)] overflow-hidden">
+            
+            <!-- Session Top Header (Вкладки: • Привет x +, Стоп, Путь, Превью, Браузер) -->
+            <header class="h-10 border-b border-[rgba(255,255,255,0.06)] bg-[#0f1016] px-3 flex items-center justify-between shrink-0">
+                <!-- Session Tabs -->
+                <div class="flex items-center gap-1.5">
+                    <div class="flex items-center gap-2 bg-[#1b1e2b] text-gray-200 text-xs px-3 py-1 rounded-md border border-[rgba(255,255,255,0.08)]">
+                        <span class="w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
+                        <span id="currentTabLabel">Привет</span>
+                        <span class="text-gray-500 hover:text-white cursor-pointer ml-1">&times;</span>
+                    </div>
+                    <button onclick="createNewSessionDialog()" class="text-gray-400 hover:text-white p-1 rounded hover:bg-[#1a1d29] text-xs">
+                        +
+                    </button>
+                </div>
+
+                <!-- Top Right Action Buttons (Стоп, Путь, Превью, Браузер) -->
+                <div class="flex items-center gap-2 text-xs">
+                    <button onclick="stopAllWorkers()" class="text-gray-400 hover:text-white bg-[#141622] px-2.5 py-1 rounded border border-[rgba(255,255,255,0.08)]">
+                        Стоп
+                    </button>
+                    <div class="relative inline-block">
+                        <button onclick="toggleDropdown('pathDropdown')" class="flex items-center gap-1 text-gray-400 hover:text-white bg-[#141622] px-2.5 py-1 rounded border border-[rgba(255,255,255,0.08)]">
+                            <span>Путь</span>
+                            <span class="text-[10px]">▾</span>
+                        </button>
+                        <div id="pathDropdown" class="hidden absolute right-0 mt-1 w-64 bg-[#141622] border border-[rgba(255,255,255,0.1)] rounded-lg p-2 text-xs z-30 font-mono text-gray-300">
+                            /opt/vps-pipeline/worktrees/task-24
+                        </div>
+                    </div>
+                    <button class="text-gray-400 hover:text-white bg-[#141622] px-2.5 py-1 rounded border border-[rgba(255,255,255,0.08)] flex items-center gap-1">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                        <span>Превью</span>
+                    </button>
+                    <button class="text-gray-400 hover:text-white bg-[#141622] px-2.5 py-1 rounded border border-[rgba(255,255,255,0.08)] flex items-center gap-1">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/></svg>
+                        <span>Браузер</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Cursor Canvas DAG Pipeline Visualizer (Topological Node Graph) -->
+            <div id="dagPipelineContainer" class="px-3 pt-2 pb-1 border-b border-[rgba(255,255,255,0.06)] bg-[#0c0d12]"></div>
+
+            <!-- VIEW: BOARD (Скриншот 3: 5 Колонок автоочереди) -->
+            <div id="boardView" class="flex-1 flex overflow-x-auto p-3 gap-3">
+
+                <!-- 1. ОЖИДАЮТ -->
+                <div class="w-72 shrink-0 flex flex-col bg-[#0f1016] rounded-xl border border-[rgba(255,255,255,0.05)] p-3">
+                    <div class="flex items-center justify-between pb-1">
+                        <div class="flex items-center gap-1.5 text-xs font-semibold text-gray-300">
+                            <span class="w-1.5 h-1.5 rounded-full bg-gray-400"></span>
+                            <span>Ожидают</span>
+                            <span id="countWaiting" class="text-gray-500 font-mono text-[11px]">2</span>
+                        </div>
+                    </div>
+                    <p class="text-[10px] text-gray-500 leading-tight mb-2.5">
+                        Задания в очереди и задачи без свободного воркера. Свободный слот забирает следующее сразу.
+                    </p>
+
+                    <!-- Блок Автоочередь (кнопка и статус) -->
+                    <div class="bg-[#151722] border border-[rgba(255,255,255,0.06)] rounded-lg p-2 mb-2 space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <button onclick="openQueueSettingsModal()" class="flex items-center gap-1 text-[11px] font-medium text-indigo-300 hover:text-white">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                                <span>Автоочередь</span>
+                            </button>
+                            <span id="queueBadgeState" class="text-[9px] text-emerald-400 bg-emerald-950/60 px-1.5 py-0.5 rounded">Идёт...</span>
+                        </div>
+                        <div class="flex items-center justify-between text-[10px] text-gray-400">
+                            <span>Закончить после текущей</span>
+                            <button class="text-gray-400 hover:text-rose-400 bg-[#1c1f2e] px-2 py-0.5 rounded">Стоп</button>
+                        </div>
+                    </div>
+
+                    <!-- Input: Задача в очередь (Enter) -->
+                    <div class="relative mb-2">
+                        <input id="quickTaskInput" onkeydown="handleQuickTaskKey(event)" type="text" placeholder="Задача в очередь — возьмут после текущей... (Enter)" class="w-full bg-[#141620] border border-[rgba(255,255,255,0.06)] text-gray-200 placeholder-gray-500 text-xs px-2.5 py-1.5 rounded-lg focus:outline-none focus:border-indigo-500 text-[11px]">
+                        <svg class="w-3.5 h-3.5 text-gray-500 absolute right-2 top-2 cursor-pointer" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg>
+                    </div>
+
+                    <!-- Cards Container -->
+                    <div id="colWaiting" class="flex-1 overflow-y-auto space-y-2">
+                        <!-- Cards -->
+                    </div>
+                </div>
+
+                <!-- 2. В РАБОТЕ -->
+                <div class="w-72 shrink-0 flex flex-col bg-[#0f1016] rounded-xl border border-[rgba(255,255,255,0.05)] p-3">
+                    <div class="flex items-center justify-between pb-2">
+                        <div class="flex items-center gap-1.5 text-xs font-semibold text-gray-300">
+                            <span class="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse"></span>
+                            <span>В работе</span>
+                            <span id="countRunning" class="text-gray-500 font-mono text-[11px]">1</span>
+                        </div>
+                    </div>
+                    <div id="colRunning" class="flex-1 overflow-y-auto space-y-2">
+                        <!-- Running Cards -->
+                    </div>
+                </div>
+
+                <!-- 3. ПРОВЕРКА И ПРИМЕНЕНИЕ -->
+                <div class="w-72 shrink-0 flex flex-col bg-[#0f1016] rounded-xl border border-[rgba(255,255,255,0.05)] p-3">
+                    <div class="flex items-center justify-between pb-2">
+                        <div class="flex items-center gap-1.5 text-xs font-semibold text-gray-300">
+                            <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                            <span>Проверка и применение</span>
+                            <span id="countReview" class="text-gray-500 font-mono text-[11px]">0</span>
+                        </div>
+                    </div>
+                    <div id="colReview" class="flex-1 overflow-y-auto space-y-2">
+                        <div class="text-xs text-gray-600 text-center py-8">пусто</div>
+                    </div>
+                </div>
+
+                <!-- 4. ГОТОВО -->
+                <div class="w-72 shrink-0 flex flex-col bg-[#0f1016] rounded-xl border border-[rgba(255,255,255,0.05)] p-3">
+                    <div class="flex items-center justify-between pb-2">
+                        <div class="flex items-center gap-1.5 text-xs font-semibold text-gray-300">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                            <span>Готово</span>
+                            <span id="countSuccess" class="text-gray-500 font-mono text-[11px]">1</span>
+                        </div>
+                    </div>
+                    <div id="colSuccess" class="flex-1 overflow-y-auto space-y-2">
+                        <!-- Done Cards -->
+                    </div>
+                </div>
+
+                <!-- 5. ЗАСТРЯЛИ -->
+                <div class="w-72 shrink-0 flex flex-col bg-[#0f1016] rounded-xl border border-[rgba(255,255,255,0.05)] p-3">
+                    <div class="flex items-center justify-between pb-2">
+                        <div class="flex items-center gap-1.5 text-xs font-semibold text-gray-300">
+                            <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+                            <span>Застряли</span>
+                            <span id="countFailed" class="text-gray-500 font-mono text-[11px]">0</span>
+                        </div>
+                    </div>
+                    <div id="colFailed" class="flex-1 overflow-y-auto space-y-2">
+                        <div class="text-xs text-gray-600 text-center py-8">пусто</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIEW: CHAT / РАЗГОВОР (Скрыт по умолчанию) -->
+            <div id="chatView" class="hidden flex-1 flex flex-col p-6 overflow-y-auto max-w-4xl mx-auto w-full space-y-4">
+                <div class="bg-[#141622] border border-[rgba(255,255,255,0.06)] rounded-xl p-4">
+                    <div class="text-xs font-medium text-gray-200 mb-2">Сессия #24 • Запрос</div>
+                    <p class="text-sm text-gray-300">Проверка REST API создания задачи</p>
+                </div>
+                <div class="bg-[#12141e] border border-indigo-900/40 rounded-xl p-4 space-y-2">
+                    <div class="text-xs font-semibold text-indigo-300">📋 Спецификация и План (SPEC.md)</div>
+                    <div id="chatSpecPreview" class="text-xs text-gray-300 font-mono whitespace-pre-wrap bg-black/40 p-3 rounded">
+                        # SPECIFICATION: Task #24
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- ================= 3. RIGHT SIDEBAR (Инспектор изменений и Git Diff) ================= -->
+        <aside class="w-80 bg-[#0f1016] flex flex-col justify-between shrink-0 h-full border-l border-[rgba(255,255,255,0.06)]">
+            
+            <!-- Top Tabs: Изменения | Файлы | Шаги 1/2 -->
+            <div>
+                <div class="h-10 border-b border-[rgba(255,255,255,0.06)] px-3 flex items-center gap-4 text-xs font-medium text-gray-400">
+                    <button class="text-white border-b-2 border-indigo-400 pb-2 pt-2.5">Изменения</button>
+                    <button class="hover:text-white pb-2 pt-2.5">Файлы</button>
+                    <button class="hover:text-white pb-2 pt-2.5">Шаги 1/2</button>
+                </div>
+
+                <!-- Sub-info: main не изменена / агент работает -->
+                <div class="p-3 border-b border-[rgba(255,255,255,0.04)] text-[11px] text-gray-400 space-y-0.5 font-mono">
+                    <div class="text-gray-300">main не изменена</div>
+                    <div class="text-[10px] text-gray-500 truncate">агент работает в vtm/privet-4</div>
+                </div>
+
+                <!-- Diff Content Placeholder (как на скриншоте 3) -->
+                <div class="p-4 text-xs text-gray-500 space-y-3 leading-relaxed">
+                    <p>Здесь появятся файлы, которые тронет агент. Клик по файлу — диф, «+» — в индекс.</p>
+                    <div class="space-y-1.5 opacity-30">
+                        <div class="h-2 bg-gray-600 rounded w-3/4"></div>
+                        <div class="h-2 bg-gray-700 rounded w-1/2"></div>
+                        <div class="h-2 bg-gray-600 rounded w-5/6"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bottom Terminal / Status -->
+            <div class="p-3 border-t border-[rgba(255,255,255,0.06)] bg-[#0c0d12] flex items-center justify-between text-xs text-gray-400">
+                <div class="flex items-center gap-1.5 truncate">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                    <span class="text-[11px] truncate">Агент ещё раб... vtm/privet-4</span>
+                </div>
+                <button class="text-gray-400 hover:text-white flex items-center gap-1 text-[11px]">
+                    <span>Терминал</span>
+                    <span>&rsaquo;</span>
+                </button>
+            </div>
+        </aside>
+    </div>
+
+    <!-- ================= MODAL 1: АВТООЧЕРЕДЬ ПЕРЕД ЗАПУСКОМ (Скриншот 2) ================= -->
+    <div id="queueSettingsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <div class="bg-[#141620] border border-[rgba(255,255,255,0.08)] rounded-2xl w-full max-w-md shadow-2xl p-6 space-y-4">
+            <div>
+                <div class="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">АВТООЧЕРЕДЬ</div>
+                <h3 class="text-base font-semibold text-white">Перед запуском</h3>
+                <p class="text-xs text-gray-400 mt-1 leading-relaxed">
+                    Задачи из очереди пойдут подряд без вас. Каждая законченная сохранится отдельной версией, проваленная — в «Отложенное». Отправка и выкладка выключены.
+                </p>
+            </div>
+
+            <div class="space-y-3 pt-2">
+                <div>
+                    <label class="text-xs font-medium text-gray-300 block mb-1">Команда проверки</label>
+                    <input type="text" id="queueTestCmd" value="python3 -m unittest discover tests" class="w-full bg-[#0d0e14] border border-[rgba(255,255,255,0.08)] text-gray-200 font-mono text-xs px-3 py-2 rounded-lg focus:outline-none focus:border-indigo-500">
+                </div>
+
+                <div class="space-y-1">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" id="noCheckCb" class="w-4 h-4 accent-[#7c5cfc] rounded">
+                        <span class="text-xs text-gray-300">Без проверки</span>
+                    </label>
+                    <div class="text-[10px] text-amber-400 pl-6 leading-tight">
+                        Версии будут сохраняться со слов агента, без запуска тестов
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between pt-1">
+                    <span class="text-xs text-gray-300">Не больше задач за запуск</span>
+                    <input type="number" value="20" class="w-16 bg-[#0d0e14] border border-[rgba(255,255,255,0.08)] text-gray-200 font-mono text-xs px-2.5 py-1 rounded-lg text-center">
+                </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-3 pt-4 border-t border-[rgba(255,255,255,0.06)]">
+                <button onclick="closeQueueSettingsModal()" class="px-4 py-2 rounded-lg bg-transparent hover:bg-[#1f2233] text-gray-300 text-xs font-medium transition">
+                    Отмена
+                </button>
+                <button onclick="startAutoQueue()" class="px-5 py-2 rounded-lg bg-white hover:bg-gray-200 text-black text-xs font-semibold shadow transition">
+                    Включить
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL 2: КЛОНИРОВАТЬ РЕПОЗИТОРИЙ (Скриншот 1) ================= -->
+    <div id="cloneRepoModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <div class="bg-[#141620] border border-[rgba(255,255,255,0.08)] rounded-2xl w-full max-w-lg shadow-2xl p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-semibold text-white">Клонировать репозиторий</h3>
+                    <p class="text-xs text-gray-400 mt-0.5">Проект скачается на сервер, и сессия сразу начнёт работать в нём.</p>
+                </div>
+                <button onclick="closeCloneRepoModal()" class="text-gray-400 hover:text-white text-xs">Закрыть</button>
+            </div>
+
+            <div class="space-y-2.5">
+                <input type="text" placeholder="Ссылка или owner/repo" class="w-full bg-[#0d0e14] border border-[rgba(255,255,255,0.08)] text-gray-200 text-xs px-3 py-2 rounded-lg focus:outline-none focus:border-indigo-500">
+                <input type="text" placeholder="Поиск по своим репозиториям" class="w-full bg-[#0d0e14] border border-[rgba(255,255,255,0.08)] text-gray-200 text-xs px-3 py-2 rounded-lg focus:outline-none focus:border-indigo-500">
+            </div>
+
+            <!-- List of Repositories -->
+            <div class="space-y-1 max-h-48 overflow-y-auto pr-1">
+                <div class="p-2 hover:bg-[#1f2233] rounded-lg cursor-pointer flex items-center justify-between text-xs">
+                    <div>
+                        <div class="text-white font-medium">skinnysgame-sudo/VibeCodeTM</div>
+                        <div class="text-[10px] text-gray-500">Оркестратор AI-агентов на VPS</div>
+                    </div>
+                    <span class="text-[10px] text-gray-500 uppercase">ПРИВАТНЫЙ</span>
+                </div>
+                <div class="p-2 hover:bg-[#1f2233] rounded-lg cursor-pointer flex items-center justify-between text-xs">
+                    <div>
+                        <div class="text-white font-medium">skinnysgame-sudo/portfolio</div>
+                        <div class="text-[10px] text-gray-500">Портфолио: FlexPlan и VibeCodeTM</div>
+                    </div>
+                    <span class="text-[10px] text-gray-500 uppercase">ПРИВАТНЫЙ</span>
+                </div>
+            </div>
+
+            <div class="pt-2 flex items-center gap-2">
+                <input type="text" value="/opt/vps-pipeline/repo" readonly class="flex-1 bg-[#0d0e14] border border-[rgba(255,255,255,0.08)] text-gray-400 font-mono text-[11px] px-3 py-2 rounded-lg">
+                <button onclick="closeCloneRepoModal()" class="px-5 py-2 bg-white text-black font-semibold text-xs rounded-lg hover:bg-gray-200 transition">
+                    Клонировать
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL: ЗАГРУЗИТЬ ПРОЕКТ (.ZIP) ================= -->
+    <div id="uploadProjectModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <div class="bg-[#141620] border border-[rgba(255,255,255,0.08)] rounded-2xl w-full max-w-xl shadow-2xl p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-[rgba(255,255,255,0.06)] pb-3">
+                <div class="flex items-center gap-2.5">
+                    <span class="p-2 rounded-lg bg-indigo-950/60 border border-indigo-800/40 text-indigo-400">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                    </span>
+                    <div>
+                        <h3 class="text-base font-semibold text-white">Загрузить проект на VPS</h3>
+                        <p class="text-xs text-gray-400">Выберите или перетащите .zip архив проекта с вашего ПК</p>
+                    </div>
+                </div>
+                <button onclick="closeUploadProjectModal()" class="text-gray-400 hover:text-white text-lg">&times;</button>
+            </div>
+
+            <!-- Drag & Drop Zone -->
+            <div id="dropZone" onclick="document.getElementById('zipFileInput').click()" 
+                 class="border-2 border-dashed border-indigo-900/60 hover:border-indigo-500/80 bg-[#0d0e14]/60 hover:bg-[#141626] rounded-xl p-6 text-center cursor-pointer transition flex flex-col items-center justify-center space-y-2">
+                <svg class="w-10 h-10 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+                <div class="text-xs font-medium text-gray-200">
+                    <span class="text-indigo-400 underline font-semibold">Нажмите для выбора архива</span> или перетащите сюда .zip файл
+                </div>
+                <div id="selectedFileName" class="text-[11px] text-gray-400 font-mono">Файл не выбран</div>
+                <input type="file" id="zipFileInput" accept=".zip" class="hidden" onchange="onFileSelected(this)">
+            </div>
+
+            <div class="space-y-3">
+                <div>
+                    <label class="text-xs font-medium text-gray-300 block mb-1">Имя проекта (каталог в data/projects/ на VPS)</label>
+                    <input type="text" id="uploadProjectName" placeholder="my-awesome-saas (по умолчанию имя архива)" class="w-full bg-[#0d0e14] border border-[rgba(255,255,255,0.08)] text-gray-200 text-xs px-3 py-2 rounded-lg focus:outline-none focus:border-indigo-500 font-mono">
+                </div>
+
+                <div class="space-y-1">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" id="initGitCheckbox" checked class="w-4 h-4 accent-[#7c5cfc] rounded">
+                        <span class="text-xs text-gray-300">Инициализировать Git-репозиторий (`git init`)</span>
+                    </label>
+                    <div class="text-[10px] text-gray-500 pl-6 leading-tight">
+                        Создаст начальный коммит и позволит AI-агентам изолировать правки в ветках feature/task-*
+                    </div>
+                </div>
+            </div>
+
+            <!-- Upload Status / Alert -->
+            <div id="uploadStatusBox" class="hidden text-xs p-3 rounded-lg border"></div>
+
+            <!-- Existing Projects List on VPS -->
+            <div class="pt-2 border-t border-[rgba(255,255,255,0.06)] space-y-2">
+                <div class="flex items-center justify-between text-xs text-gray-400">
+                    <span class="font-medium">Проекты на сервере:</span>
+                    <button onclick="loadExistingProjects()" class="text-indigo-400 hover:underline text-[11px]">Обновить</button>
+                </div>
+                <div id="existingProjectsList" class="max-h-36 overflow-y-auto space-y-1 pr-1 font-mono text-[11px]">
+                    <div class="text-gray-500 text-center py-2">Загрузка проектов...</div>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-3 pt-3 border-t border-[rgba(255,255,255,0.06)]">
+                <button onclick="closeUploadProjectModal()" class="px-4 py-2 rounded-lg hover:bg-[#1f2233] text-gray-400 text-xs font-medium transition">
+                    Отмена
+                </button>
+                <button id="btnStartUpload" onclick="submitZipUpload()" class="px-5 py-2 bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white font-semibold text-xs rounded-lg shadow-lg shadow-indigo-500/25 transition flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                    <span>Распаковать и создать проект</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL 3: НАСТРОЙКИ ================= -->
+    <div id="settingsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <div class="bg-[#12131b] border border-[rgba(255,255,255,0.08)] rounded-2xl w-full max-w-4xl h-[560px] flex flex-col shadow-2xl overflow-hidden">
+            <div class="h-12 border-b border-[rgba(255,255,255,0.06)] px-6 flex items-center justify-between shrink-0 bg-[#0f1016]">
+                <h2 class="text-sm font-semibold text-white">Настройки VibeCodeTM</h2>
+                <button onclick="closeSettingsModal()" class="px-4 py-1.5 rounded-lg bg-[#1f2233] hover:bg-[#282d44] text-white text-xs font-medium">Готово</button>
+            </div>
+            <div class="flex-1 flex overflow-hidden">
+                <div class="w-56 bg-[#0f1016] border-r border-[rgba(255,255,255,0.06)] p-3 text-xs space-y-3">
+                    <div class="font-semibold text-white px-2 py-1 bg-[#222638] rounded">Основное</div>
+                    <div class="text-gray-400 hover:text-white px-2 py-1 cursor-pointer" onclick="openQuotaModal()">Провайдеры (Квоты)</div>
+                    <div class="text-gray-400 hover:text-white px-2 py-1 cursor-pointer">Сервер VPS (150.241.98.133)</div>
+                </div>
+                <div class="flex-1 p-6 text-xs text-gray-300 space-y-4">
+                    <div class="font-medium text-white">Каталог сессий на сервере:</div>
+                    <input type="text" value="/opt/vps-pipeline/worktrees" readonly class="w-full bg-[#181a24] p-2.5 rounded border border-[rgba(255,255,255,0.08)] font-mono">
+                    <div class="text-gray-400">Движки: Google Antigravity (5 профилей), Claude Code (`cc-switch` через NewAPI).</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL 4: КВОТЫ И АККАУНТЫ ================= -->
+    <div id="quotaModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <div class="bg-[#12131b] border border-[rgba(255,255,255,0.08)] rounded-2xl w-full max-w-lg shadow-2xl p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-[rgba(255,255,255,0.06)] pb-3">
+                <h3 class="text-sm font-semibold text-white">Мониторинг квот (View Usage)</h3>
+                <button onclick="closeQuotaModal()" class="text-gray-400 hover:text-white">&times;</button>
+            </div>
+            <div id="quotaCardsList" class="space-y-3 max-h-96 overflow-y-auto"></div>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script src="/static/dag_layout.js"></script>
+    <script src="/static/usage_bar.js"></script>
+    <script>
+        let allTasks = [];
+        let activeTaskId = 24;
+        let viewMode = 'board'; // 'board' | 'chat'
+
+        async function loadState() {
+            try {
+                const [tasksRes, accRes] = await Promise.all([
+                    fetch('/api/tasks'),
+                    fetch('/api/accounts')
+                ]);
+                allTasks = await tasksRes.json();
+                const accounts = await accRes.json();
+
+                renderBoardColumns(allTasks);
+                renderHistorySessions(allTasks);
+                renderQuotaCards(accounts);
+
+                // Cursor Canvas DAG Pipeline Visualizer update
+                let activeStep = 'planning';
+                const runningTask = allTasks.find(t => t.status === 'running' || t.status === 'testing');
+                if (runningTask) {
+                    activeStep = runningTask.status === 'testing' ? 'testing' : 'codegen';
+                } else if (allTasks.some(t => t.status === 'awaiting_approval')) {
+                    activeStep = 'planning';
+                } else if (allTasks.some(t => t.status === 'success')) {
+                    activeStep = 'merge';
+                }
+
+                if (typeof renderDAGPipeline === 'function') {
+                    renderDAGPipeline('dagPipelineContainer', activeStep);
+                }
+
+                // Cursor UsageBar component update
+                if (typeof renderUsageBar === 'function' && Array.isArray(accounts) && accounts.length > 0) {
+                    const geminiAvail = Math.round(accounts.reduce((acc, a) => acc + (a.gemini_quota?.remaining_percent || 0), 0) / accounts.length);
+                    const claudeAvail = Math.round(accounts.reduce((acc, a) => acc + (a.claude_gpt_quota?.remaining_percent || 0), 0) / accounts.length);
+                    renderUsageBar('usageBarContainer', {
+                        total: 100,
+                        topLeftLabel: 'Cursor Quota Engine',
+                        topRightLabel: `${accounts.length} аккаунтов в пуле`,
+                        segments: [
+                            { id: 'gemini', label: 'Gemini Pool', value: Math.round(geminiAvail * 0.45), color: '#10b981' },
+                            { id: 'claude', label: 'Claude/GPT Pool', value: Math.round(claudeAvail * 0.35), color: '#8b5cf6' },
+                            { id: 'reserve', label: 'Worktrees', value: 8, color: '#f59e0b' }
+                        ]
+                    });
+                }
+            } catch (e) {
+                console.error("Poll error:", e);
+            }
+        }
+
+        // Render 5 Board Columns (Точь-в-точь как на скриншоте 3)
+        function renderBoardColumns(tasks) {
+            const waiting = tasks.filter(t => t.status === 'awaiting_approval' || t.status === 'planning');
+            const running = tasks.filter(t => t.status === 'approved' || t.status === 'running');
+            const review = tasks.filter(t => t.status === 'review');
+            const success = tasks.filter(t => t.status === 'success');
+            const failed = tasks.filter(t => t.status === 'failed');
+
+            document.getElementById('countWaiting').innerText = waiting.length;
+            document.getElementById('countRunning').innerText = running.length;
+            document.getElementById('countReview').innerText = review.length;
+            document.getElementById('countSuccess').innerText = success.length;
+            document.getElementById('countFailed').innerText = failed.length;
+
+            // Render Waiting Column
+            document.getElementById('colWaiting').innerHTML = waiting.map(t => `
+                <div class="bg-[#141620] hover:bg-[#1a1d2b] p-3 rounded-xl border border-[rgba(255,255,255,0.06)] cursor-pointer transition" onclick="selectTask(${t.id})">
+                    <div class="text-xs text-gray-200 font-medium mb-1.5">${escapeHtml(t.prompt)}</div>
+                    <div class="flex items-center justify-between text-[10px]">
+                        <span class="text-amber-400 bg-amber-950/60 px-1.5 py-0.5 rounded font-mono">в очереди</span>
+                        <button onclick="approveDirect(${t.id})" class="text-white bg-[#5e48d8] hover:bg-[#4d3abf] px-2 py-0.5 rounded text-[10px] font-semibold">✓ В работу</button>
+                    </div>
+                </div>
+            `).join('') || '<div class="text-xs text-gray-600 text-center py-6">очередь пуста</div>';
+
+            // Render Running Column
+            document.getElementById('colRunning').innerHTML = running.map(t => `
+                <div class="bg-[#141620] p-3 rounded-xl border border-indigo-900/50 space-y-2">
+                    <div class="text-xs text-white font-medium">${escapeHtml(t.prompt)}</div>
+                    <div class="flex items-center justify-between text-[10px] text-gray-400">
+                        <span class="text-indigo-400 font-mono flex items-center gap-1">
+                            <span class="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse"></span>
+                            в работе
+                        </span>
+                        <span class="bg-[#1e2233] px-1.5 py-0.5 rounded font-mono">попытка 1/5</span>
+                    </div>
+                </div>
+            `).join('') || '<div class="text-xs text-gray-600 text-center py-8">нет активных задач</div>';
+
+            // Render Success Column
+            document.getElementById('colSuccess').innerHTML = success.map(t => `
+                <div class="bg-[#141620] p-3 rounded-xl border border-emerald-950/60 space-y-1.5">
+                    <div class="text-xs text-gray-200 font-medium">${escapeHtml(t.prompt)}</div>
+                    <div class="flex items-center justify-between text-[10px]">
+                        <span class="text-emerald-400 font-mono">готово</span>
+                        <span class="text-gray-500 font-mono">попытка 1/5</span>
+                    </div>
+                </div>
+            `).join('') || '<div class="text-xs text-gray-600 text-center py-8">пусто</div>';
+
+            // Render Failed Column
+            document.getElementById('colFailed').innerHTML = failed.map(t => `
+                <div class="bg-[#1d1217] p-3 rounded-xl border border-rose-950/60 space-y-1.5">
+                    <div class="text-xs text-rose-200 font-medium">${escapeHtml(t.prompt)}</div>
+                    <div class="flex items-center justify-between text-[10px]">
+                        <span class="text-rose-400 font-mono">застряла</span>
+                        <button onclick="replanDirect(${t.id})" class="text-gray-400 hover:text-white underline">повторить</button>
+                    </div>
+                </div>
+            `).join('') || '<div class="text-xs text-gray-600 text-center py-8">пусто</div>';
+        }
+
+        function renderHistorySessions(tasks) {
+            const container = document.getElementById('sessionsHistoryContainer');
+            container.innerHTML = tasks.slice(0, 10).map(t => `
+                <div onclick="selectTask(${t.id})" class="px-2 py-1 text-xs text-gray-400 hover:text-gray-200 hover:bg-[#161822] rounded cursor-pointer flex items-center justify-between">
+                    <span class="truncate">${escapeHtml(t.prompt)}</span>
+                    <span class="text-[9px] text-gray-600 font-mono">#${t.id}</span>
+                </div>
+            `).join('');
+        }
+
+        function renderQuotaCards(accounts) {
+            const container = document.getElementById('quotaCardsList');
+            if (!accounts) return;
+            container.innerHTML = accounts.map(a => `
+                <div class="bg-[#171924] p-3 rounded-xl border border-[rgba(255,255,255,0.06)] space-y-2">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="font-semibold text-white">${a.name}</span>
+                        <span class="text-[10px] text-emerald-400">онлайн</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 text-[11px] text-gray-300">
+                        <div class="bg-[#10121a] p-2 rounded">
+                            <div class="text-[10px] text-gray-500">Gemini 5-Hour</div>
+                            <div class="font-mono text-emerald-400">${a.quotas?.gemini?.five_hour}%</div>
+                        </div>
+                        <div class="bg-[#10121a] p-2 rounded">
+                            <div class="text-[10px] text-gray-500">Claude 5-Hour</div>
+                            <div class="font-mono text-emerald-400">${a.quotas?.claude?.five_hour}%</div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function handleQuickTaskKey(e) {
+            if (e.key === 'Enter') {
+                const val = e.target.value.trim();
+                if (!val) return;
+                await fetch('/api/tasks', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({prompt: val, mode: 'plan', team_mode: 'solo', model_name: 'auto'})
+                });
+                e.target.value = '';
+                await loadState();
+            }
+        }
+
+        async function approveDirect(id) {
+            await fetch(`/api/tasks/${id}/approve`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({})
+            });
+            await loadState();
+        }
+
+        function switchViewMode(mode) {
+            viewMode = mode;
+            if (mode === 'chat') {
+                document.getElementById('boardView').classList.add('hidden');
+                document.getElementById('chatView').classList.remove('hidden');
+                document.getElementById('tabBtnChat').className = "w-full flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs bg-[#2b244d] text-white font-medium transition";
+                document.getElementById('tabBtnBoard').className = "w-full flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs text-gray-400 hover:text-gray-200 hover:bg-[#161822] transition";
+            } else {
+                document.getElementById('chatView').classList.add('hidden');
+                document.getElementById('boardView').classList.remove('hidden');
+                document.getElementById('tabBtnBoard').className = "w-full flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs bg-[#2b244d] text-white font-medium transition";
+                document.getElementById('tabBtnChat').className = "w-full flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs text-gray-400 hover:text-gray-200 hover:bg-[#161822] transition";
+            }
+        }
+
+        function selectTask(id) {
+            activeTaskId = id;
+            const t = allTasks.find(x => x.id === id);
+            if (t) {
+                document.getElementById('currentTabLabel').innerText = t.prompt.slice(0, 20);
+                if (t.spec_content) {
+                    document.getElementById('chatSpecPreview').innerText = t.spec_content;
+                }
+            }
+        }
+
+        function openQueueSettingsModal() { document.getElementById('queueSettingsModal').classList.remove('hidden'); }
+        function closeQueueSettingsModal() { document.getElementById('queueSettingsModal').classList.add('hidden'); }
+        function startAutoQueue() {
+            closeQueueSettingsModal();
+            alert("Автоочередь запущена. Задачи пойдут подряд без пауз.");
+        }
+
+        function openCloneRepoModal() { document.getElementById('cloneRepoModal').classList.remove('hidden'); }
+        function closeCloneRepoModal() { document.getElementById('cloneRepoModal').classList.add('hidden'); }
+        function openSettingsModal() { document.getElementById('settingsModal').classList.remove('hidden'); }
+        function closeSettingsModal() { document.getElementById('settingsModal').classList.add('hidden'); }
+        function openQuotaModal() { document.getElementById('quotaModal').classList.remove('hidden'); }
+        function closeQuotaModal() { document.getElementById('quotaModal').classList.add('hidden'); }
+        function openStatsModal() { openQuotaModal(); }
+
+        // ================= PROJECT UPLOAD & MANAGEMENT =================
+        function openUploadProjectModal() {
+            document.getElementById('uploadProjectModal').classList.remove('hidden');
+            loadExistingProjects();
+        }
+        function closeUploadProjectModal() {
+            document.getElementById('uploadProjectModal').classList.add('hidden');
+            const statusBox = document.getElementById('uploadStatusBox');
+            if (statusBox) statusBox.classList.add('hidden');
+        }
+
+        let selectedZipFile = null;
+
+        function onFileSelected(input) {
+            if (input.files && input.files[0]) {
+                setZipFile(input.files[0]);
+            }
+        }
+
+        function setZipFile(file) {
+            if (!file.name.toLowerCase().endsWith('.zip')) {
+                alert('Пожалуйста, выберите файл с расширением .zip');
+                return;
+            }
+            selectedZipFile = file;
+            const label = document.getElementById('selectedFileName');
+            if (label) {
+                label.innerText = `${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)`;
+                label.className = "text-[11px] text-emerald-400 font-mono font-medium";
+            }
+            
+            const nameInput = document.getElementById('uploadProjectName');
+            if (nameInput && !nameInput.value.trim()) {
+                const autoName = file.name.replace(/\.zip$/i, '').toLowerCase().replace(/[^a-z0-9_\-]/g, '_');
+                nameInput.value = autoName;
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const dropZone = document.getElementById('dropZone');
+            if (dropZone) {
+                ['dragenter', 'dragover'].forEach(eventName => {
+                    dropZone.addEventListener(eventName, (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        dropZone.classList.add('border-indigo-400', 'bg-indigo-950/40');
+                    }, false);
+                });
+                ['dragleave', 'drop'].forEach(eventName => {
+                    dropZone.addEventListener(eventName, (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        dropZone.classList.remove('border-indigo-400', 'bg-indigo-950/40');
+                    }, false);
+                });
+                dropZone.addEventListener('drop', (e) => {
+                    const dt = e.dataTransfer;
+                    const files = dt.files;
+                    if (files && files.length > 0) {
+                        setZipFile(files[0]);
+                    }
+                }, false);
+            }
+            loadExistingProjects();
+        });
+
+        async function submitZipUpload() {
+            const fileInput = document.getElementById('zipFileInput');
+            const file = selectedZipFile || (fileInput.files ? fileInput.files[0] : null);
+            const statusBox = document.getElementById('uploadStatusBox');
+            const btn = document.getElementById('btnStartUpload');
+
+            if (!file) {
+                statusBox.className = "text-xs p-3 rounded-lg border border-rose-900/60 bg-rose-950/30 text-rose-300 block";
+                statusBox.innerHTML = "⚠️ Пожалуйста, выберите .zip архив для загрузки.";
+                return;
+            }
+
+            const projectName = document.getElementById('uploadProjectName').value.trim();
+            const initGit = document.getElementById('initGitCheckbox').checked;
+
+            const formData = new FormData();
+            formData.append('file', file);
+            if (projectName) formData.append('project_name', projectName);
+            formData.append('init_git', initGit);
+
+            btn.disabled = true;
+            btn.innerHTML = `<span class="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin inline-block"></span> <span>Загрузка и распаковка...</span>`;
+            statusBox.className = "text-xs p-3 rounded-lg border border-indigo-900/60 bg-indigo-950/30 text-indigo-300 block";
+            statusBox.innerHTML = `⏳ Передача архива на сервер и безопасное извлечение файлов...`;
+
+            try {
+                const res = await fetch('/api/projects/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await res.json();
+
+                if (res.ok && data.status === 'ok') {
+                    statusBox.className = "text-xs p-3 rounded-lg border border-emerald-900/60 bg-emerald-950/30 text-emerald-300 block";
+                    statusBox.innerHTML = `
+                        <div class="font-semibold text-white mb-1">✓ ${data.message}</div>
+                        <div>Каталог: <span class="font-mono text-[10px] text-gray-300">${data.path}</span></div>
+                        <div>Файлов распаковано: <b>${data.files_count}</b> | Git-репозиторий: <b>${data.git_initialized ? 'инициализирован' : 'сохранен'}</b></div>
+                    `;
+                    document.getElementById('activeProjectLabel').innerText = data.project_name;
+                    await loadExistingProjects();
+                    setTimeout(() => {
+                        closeUploadProjectModal();
+                    }, 2200);
+                } else {
+                    statusBox.className = "text-xs p-3 rounded-lg border border-rose-900/60 bg-rose-950/30 text-rose-300 block";
+                    statusBox.innerHTML = `❌ Ошибка: ${data.detail || 'Не удалось обработать архив'}`;
+                }
+            } catch (err) {
+                statusBox.className = "text-xs p-3 rounded-lg border border-rose-900/60 bg-rose-950/30 text-rose-300 block";
+                statusBox.innerHTML = `❌ Сетевая ошибка при отправке файла: ${err.message}`;
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg> <span>Распаковать и создать проект</span>`;
+            }
+        }
+
+        async function loadExistingProjects() {
+            const listEl = document.getElementById('existingProjectsList');
+            if (!listEl) return;
+            try {
+                const res = await fetch('/api/projects');
+                const projects = await res.json();
+                if (!Array.isArray(projects) || projects.length === 0) {
+                    listEl.innerHTML = '<div class="text-gray-500 text-center py-2">Нет загруженных проектов (по умолчанию VibeCodeTM)</div>';
+                    return;
+                }
+                listEl.innerHTML = projects.map(p => `
+                    <div class="p-2 rounded-lg border ${p.is_active ? 'border-indigo-500/60 bg-indigo-950/40' : 'border-[rgba(255,255,255,0.06)] bg-[#12131b]'} flex items-center justify-between hover:bg-[#181a26] transition">
+                        <div class="truncate">
+                            <div class="text-white font-medium flex items-center gap-1.5">
+                                ${p.is_active ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>' : ''}
+                                <span>${p.name}</span>
+                                <span class="text-[9px] text-gray-500 font-mono">(${p.files_count} файлов)</span>
+                            </div>
+                            <div class="text-[10px] text-gray-500 truncate font-mono">${p.path}</div>
+                        </div>
+                        <div>
+                            ${p.is_active ? 
+                                '<span class="text-[10px] text-emerald-400 font-semibold bg-emerald-950/60 px-2 py-0.5 rounded">Активен</span>' : 
+                                `<button onclick="selectProject('${p.name}')" class="text-[10px] text-indigo-300 hover:text-white bg-[#25224a] px-2 py-0.5 rounded">Выбрать</button>`
+                            }
+                        </div>
+                    </div>
+                `).join('');
+            } catch (err) {
+                listEl.innerHTML = `<div class="text-rose-400 text-center py-2">Ошибка: ${err.message}</div>`;
+            }
+        }
+
+        async function selectProject(projectName) {
+            try {
+                const res = await fetch('/api/projects/select', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ project_name: projectName })
+                });
+                if (res.ok) {
+                    document.getElementById('activeProjectLabel').innerText = projectName;
+                    await loadExistingProjects();
+                    closeUploadProjectModal();
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        function toggleDropdown(id) { document.getElementById(id).classList.toggle('hidden'); }
+        function escapeHtml(str) { return (str || '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+
+        loadState();
+        setInterval(loadState, 2500);
+    </script>
+</body>
+</html>

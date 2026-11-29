@@ -1,0 +1,1 @@
+ALTER TABLE `agents` ADD `cache_read_tokens` integer DEFAULT 0 NOT NULL;

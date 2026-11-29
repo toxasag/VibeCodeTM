@@ -1,0 +1,13 @@
+{
+  "name": "vibecodetm-backend",
+  "private": true,
+  "dependencies": {
+    "better-sqlite3": "^12.11.1",
+    "bytenode": "^1.7.0",
+    "node-pty": "^1.1.0",
+    "ssh2": "^1.17.0"
+  },
+  "devDependencies": {
+    "dataforseo-client": "^2.1.10"
+  }
+}

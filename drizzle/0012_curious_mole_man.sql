@@ -1,0 +1,1 @@
+ALTER TABLE `tasks` ADD `stuck_reason` text;

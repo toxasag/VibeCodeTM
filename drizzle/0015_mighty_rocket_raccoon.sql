@@ -1,0 +1,1 @@
+ALTER TABLE `sessions` ADD `worker_assignments` text;

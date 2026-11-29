@@ -106,8 +106,10 @@ if [ ! -x "$ENGINES_DIR/agy.bin" ]; then
   ' 2>/dev/null || true)"
   if [ -n "$AGY_URL" ]; then
     TMP_AGY="$(mktemp -d /tmp/vtm-agy-XXXXXX)"
-    if curl -fsSL "$AGY_URL" -o "$TMP_AGY/agy.tar.gz" && tar -xzf "$TMP_AGY/agy.tar.gz" -C "$TMP_AGY"; then
-      FOUND_AGY="$(find "$TMP_AGY" -type f -name 'agy*' | head -n 1)"
+    TMP_AGY_TGZ="${TMP_AGY}.tar.gz"
+    if curl -fsSL "$AGY_URL" -o "$TMP_AGY_TGZ" && tar -xzf "$TMP_AGY_TGZ" -C "$TMP_AGY"; then
+      FOUND_AGY="$(find "$TMP_AGY" -type f \( -name 'agy' -o -name 'antigravity' \) | head -n 1)"
+      [ -z "$FOUND_AGY" ] && FOUND_AGY="$(find "$TMP_AGY" -type f -executable | head -n 1)"
       if [ -n "$FOUND_AGY" ]; then
         cp -f "$FOUND_AGY" "$ENGINES_DIR/agy.bin"
         chmod +x "$ENGINES_DIR/agy.bin"
@@ -117,7 +119,7 @@ if [ ! -x "$ENGINES_DIR/agy.bin" ]; then
         fi
       fi
     fi
-    rm -rf "$TMP_AGY"
+    rm -rf "$TMP_AGY" "$TMP_AGY_TGZ"
   fi
 fi
 if [ -f "$APP_DIR/agy" ]; then

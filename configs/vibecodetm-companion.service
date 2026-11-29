@@ -4,6 +4,7 @@ After=network.target
 
 [Service]
 WorkingDirectory=/opt/vibecodetm-server
+EnvironmentFile=-/etc/vibecodetm-server.env
 ExecStart=/usr/bin/node /opt/vibecodetm-server/companion.js
 User=vibecodetm
 Group=vibecodetm

@@ -326,8 +326,22 @@ try {
     console.warn('[DB] Init pragmas failed:', e.message);
 }
 
-const GOOGLE_CLIENT_ID = process.env.AGY_OAUTH_CLIENT_ID || '';
-const GOOGLE_CLIENT_SECRETS = (process.env.AGY_OAUTH_CLIENT_SECRET || '')
+function readEnvValue(key) {
+    if (process.env[key]) return String(process.env[key]).trim();
+    try {
+        if (fs.existsSync(ENV_FILE)) {
+            const lines = fs.readFileSync(ENV_FILE, 'utf8').split(/\r?\n/);
+            for (const line of lines) {
+                const m = line.match(new RegExp('^\\s*' + key + '=(.+)$'));
+                if (m) return m[1].trim().replace(/^['"]|['"]$/g, '');
+            }
+        }
+    } catch {}
+    return '';
+}
+
+const GOOGLE_CLIENT_ID = readEnvValue('AGY_OAUTH_CLIENT_ID');
+const GOOGLE_CLIENT_SECRETS = readEnvValue('AGY_OAUTH_CLIENT_SECRET')
     .split(',')
     .map(s => s.trim())
     .filter(Boolean);

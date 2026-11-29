@@ -145,6 +145,24 @@
     return origEmit.apply(this, arguments);
   };
 
+  // 4b. Clean system chat/log strings containing legacy brand in JSON payloads
+  const origStringify = JSON.stringify;
+  JSON.stringify = function(val, replacer, space) {
+    if (val && typeof val === "object" && !Array.isArray(val)) {
+      let cloned = null;
+      if (typeof val.text === "string" && (val.text.includes(_VFB) || val.text.includes(_vf))) {
+        if (val.kind === "system" || val.type === "system" || val.text.includes("прошлых сессий") || val.text.includes("токен доступа")) {
+          cloned = { ...val, text: cleanStr(val.text) };
+        }
+      }
+      if (typeof val.message === "string" && (val.message.includes(_VFB) || val.message.includes(_vf))) {
+        cloned = { ...(cloned || val), message: cleanStr(val.message) };
+      }
+      if (cloned) val = cloned;
+    }
+    return origStringify.call(this, val, replacer, space);
+  };
+
   // 5. Patch child_process git branch prefix vf/ -> vtm/
   const cp = require("child_process");
   const mapGitArgs = (file, args) => {

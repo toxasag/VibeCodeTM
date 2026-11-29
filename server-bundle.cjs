@@ -91,11 +91,32 @@
     };
   }
 
-  // 4. Patch HTTP server headers (x-vtm-token) & error text
+  // 4. Patch HTTP server headers (x-vtm-token, sec-websocket-protocol) & error text
   const http = require("http");
   const origEmit = http.Server.prototype.emit;
   http.Server.prototype.emit = function(ev, req, res) {
     if ((ev === "request" || ev === "upgrade") && req && req.headers) {
+      if (ev === "upgrade" && typeof req.headers["sec-websocket-protocol"] === "string") {
+        const rawProto = req.headers["sec-websocket-protocol"];
+        if (rawProto.includes("vibecodetm.token.")) {
+          req.headers["sec-websocket-protocol"] = rawProto.split("vibecodetm.token.").join(_vf + ".token.");
+          if (res && typeof res.write === "function" && !res.__vtmWsWrapped) {
+            res.__vtmWsWrapped = true;
+            const origSockWrite = res.write.bind(res);
+            res.write = function(chunk, enc, cb) {
+              if (typeof chunk === "string" && chunk.includes(_vf + ".token.")) {
+                chunk = chunk.split(_vf + ".token.").join("vibecodetm.token.");
+              } else if (Buffer.isBuffer(chunk)) {
+                const s = chunk.toString("utf8");
+                if (s.includes(_vf + ".token.")) {
+                  chunk = Buffer.from(s.split(_vf + ".token.").join("vibecodetm.token."), "utf8");
+                }
+              }
+              return origSockWrite(chunk, enc, cb);
+            };
+          }
+        }
+      }
       if (req.headers["x-vtm-token"]) {
         req.headers[_hdrOld] = req.headers["x-vtm-token"];
       } else if (req.headers[_hdrOld]) {

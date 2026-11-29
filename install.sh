@@ -88,6 +88,7 @@ fi
 # Setup Claude wrapper preserving claude.orig_symlink
 if [ -f "$APP_DIR/claude" ] && [ -e "$ENGINES_ROOT/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe" ]; then
   ln -sfn ../lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe "$ENGINES_DIR/claude.orig_symlink"
+  rm -f "$ENGINES_DIR/claude"
   cp -f "$APP_DIR/claude" "$ENGINES_DIR/claude"
   chmod +x "$ENGINES_DIR/claude"
 fi

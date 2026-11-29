@@ -172,15 +172,19 @@ vibecodetm ALL=(ALL) NOPASSWD: /bin/systemctl restart vibecodetm-server, /bin/sy
 EOF
 chmod 440 /etc/sudoers.d/vibecodetm
 
-# Install systemd units (backend, companion, claude-bridge, safe auto-updater watcher)
+# Install systemd units (backend, companion, claude-bridge, cloud-browser, safe auto-updater watcher)
 cp -f "$APP_DIR/configs/vibecodetm-server.service" /etc/systemd/system/vibecodetm-server.service
 cp -f "$APP_DIR/configs/vibecodetm-companion.service" /etc/systemd/system/vibecodetm-companion.service
 [ -f "$APP_DIR/configs/claude-bridge.service" ] && cp -f "$APP_DIR/configs/claude-bridge.service" /etc/systemd/system/claude-bridge.service
+[ -f "$APP_DIR/configs/vibecodetm-cloud-browser.service" ] && cp -f "$APP_DIR/configs/vibecodetm-cloud-browser.service" /etc/systemd/system/vibecodetm-cloud-browser.service
 bash "$APP_DIR/scripts/setup-updater-systemd.sh"
 
 systemctl daemon-reload
 systemctl enable --now vibecodetm-server vibecodetm-companion
 [ -f /etc/systemd/system/claude-bridge.service ] && systemctl enable --now claude-bridge || true
+if [ -x /opt/citrolabs/ego-lite/ego ] && [ -f /etc/systemd/system/vibecodetm-cloud-browser.service ]; then
+  systemctl enable --now vibecodetm-cloud-browser || true
+fi
 
 if [ ! -f "$HTPASSWD_FILE" ] && command -v htpasswd >/dev/null 2>&1; then
   mkdir -p "$(dirname "$HTPASSWD_FILE")"

@@ -1,0 +1,15 @@
+[Unit]
+Description=VibeCodeTM Cloud Browser Service (Ego-Chromium Streaming & CDP Relay)
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/vibecodetm-server
+ExecStart=/usr/bin/node /opt/vibecodetm-server/cloud_browser_service.js
+User=vibecodetm
+Group=vibecodetm
+Restart=always
+RestartSec=3
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target

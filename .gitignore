@@ -8,6 +8,7 @@ Open_AG_Patcher_macOS_extracted/
 .DS_Store
 *.env
 *.tar.gz
+!default-skills.tar.gz
 *.key
 *.pem
 node_modules/

@@ -136,6 +136,11 @@ if [ -f "$APP_DIR/AGENTS.md" ] && [ ! -f /home/vibecodetm/AGENTS.md ]; then
   cp -f "$APP_DIR/AGENTS.md" /home/vibecodetm/AGENTS.md
 fi
 mkdir -p /home/vibecodetm/.gemini/config/skills
+if [ -f "$APP_DIR/default-skills.tar.gz" ]; then
+  echo "-> Распаковываю базовые скиллы в /home/vibecodetm/.gemini/config/skills..."
+  tar -xzf "$APP_DIR/default-skills.tar.gz" -C /home/vibecodetm/.gemini/config/skills --skip-old-files 2>/dev/null || true
+  rm -f "$DATA_DIR/skills_index.json"
+fi
 ln -sfn /home/vibecodetm/.gemini/config/skills /home/vibecodetm/.claude/skills
 
 # Register vibecodetm-memory MCP in supported engines without wiping custom entries

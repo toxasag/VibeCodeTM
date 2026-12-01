@@ -19,6 +19,29 @@ fi
 if ! id -u vibecodetm >/dev/null 2>&1; then
   useradd -m -s /bin/bash vibecodetm
 fi
+if getent group docker >/dev/null 2>&1; then
+  usermod -aG docker vibecodetm || true
+fi
+
+# Install core agent CLI utilities (ripgrep, ffmpeg, gh, uv/uvx) if missing
+if command -v apt-get >/dev/null 2>&1; then
+  export DEBIAN_FRONTEND=noninteractive
+  for pkg in ripgrep ffmpeg; do
+    command -v "${pkg/ripgrep/rg}" >/dev/null 2>&1 || apt-get install -y -qq "$pkg" >/dev/null 2>&1 || true
+  done
+  if ! command -v gh >/dev/null 2>&1; then
+    apt-get install -y -qq gh >/dev/null 2>&1 || {
+      mkdir -p -m 755 /etc/apt/keyrings
+      curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/githubcli-archive-keyring.gpg 2>/dev/null && \
+      chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg && \
+      echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list && \
+      apt-get update -qq && apt-get install -y -qq gh >/dev/null 2>&1 || true
+    }
+  fi
+fi
+if ! command -v uvx >/dev/null 2>&1 && command -v curl >/dev/null 2>&1; then
+  curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh >/dev/null 2>&1 || true
+fi
 
 mkdir -p "$APP_DIR" "$DATA_DIR" "$PROJECTS_DIR" "$ENGINES_DIR" \
   /home/vibecodetm/.gemini/config /home/vibecodetm/.claude /home/vibecodetm/.codex
@@ -163,15 +186,20 @@ node -e '
     ? ["--executable-path", "/opt/citrolabs/ego-lite/ego", "--headless", "--no-sandbox", "--user-data-dir", "/home/vibecodetm/.config/playwright-profile"]
     : ["--headless", "--no-sandbox", "--user-data-dir", "/home/vibecodetm/.config/playwright-profile"];
   const hasPw = fs.existsSync("/usr/local/bin/playwright-mcp");
+  const hasUvx = fs.existsSync("/usr/local/bin/uvx") || fs.existsSync("/usr/bin/uvx");
   ensureJson("/home/vibecodetm/.gemini/config/mcp_config.json", cfg => {
     cfg.mcpServers = cfg.mcpServers || {};
     cfg.mcpServers["vibecodetm-memory"] = cfg.mcpServers["vibecodetm-memory"] || { command: "node", args: ["/opt/vibecodetm-server/memory-mcp.js"] };
     if (hasPw && !cfg.mcpServers.playwright) cfg.mcpServers.playwright = { command: "playwright-mcp", args: pwArgs };
+    if (hasUvx && !cfg.mcpServers.fetch) cfg.mcpServers.fetch = { command: "uvx", args: ["mcp-server-fetch"] };
+    if (!cfg.mcpServers.inspo) cfg.mcpServers.inspo = { url: "https://inspomcp.dev/api/mcp" };
   });
   ensureJson("/home/vibecodetm/.claude.json", cfg => {
     cfg.mcpServers = cfg.mcpServers || {};
     cfg.mcpServers["vibecodetm-memory"] = cfg.mcpServers["vibecodetm-memory"] || { type: "stdio", command: "node", args: ["/opt/vibecodetm-server/memory-mcp.js"], env: {} };
     if (hasPw && !cfg.mcpServers.playwright) cfg.mcpServers.playwright = { type: "stdio", command: "playwright-mcp", args: pwArgs, env: {} };
+    if (hasUvx && !cfg.mcpServers.fetch) cfg.mcpServers.fetch = { type: "stdio", command: "uvx", args: ["mcp-server-fetch"], env: {} };
+    if (!cfg.mcpServers.inspo) cfg.mcpServers.inspo = { type: "http", url: "https://inspomcp.dev/api/mcp" };
   });
   const codex = "/home/vibecodetm/.codex/config.toml";
   let toml = fs.existsSync(codex) ? fs.readFileSync(codex, "utf8") : "";
@@ -180,6 +208,12 @@ node -e '
   }
   if (hasPw && !toml.includes("[mcp_servers.playwright]")) {
     toml += (toml && !toml.endsWith("\n") ? "\n" : "") + "\n[mcp_servers.playwright]\ncommand = \"playwright-mcp\"\nargs = " + JSON.stringify(pwArgs) + "\n";
+  }
+  if (hasUvx && !toml.includes("[mcp_servers.fetch]")) {
+    toml += (toml && !toml.endsWith("\n") ? "\n" : "") + "\n[mcp_servers.fetch]\ncommand = \"uvx\"\nargs = [\"mcp-server-fetch\"]\n";
+  }
+  if (!toml.includes("[mcp_servers.inspo]")) {
+    toml += (toml && !toml.endsWith("\n") ? "\n" : "") + "\n[mcp_servers.inspo]\nurl = \"https://inspomcp.dev/api/mcp\"\n";
   }
   fs.writeFileSync(codex, toml);
 '

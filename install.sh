@@ -76,7 +76,7 @@ fi
 ENGINES_ROOT="$(dirname "$ENGINES_DIR")"
 if command -v npm >/dev/null 2>&1; then
   echo "-> Проверяю и устанавливаю CLI-движки (claude-code, codex, grok) в $ENGINES_ROOT..."
-  for pkg_bin in "@anthropic-ai/claude-code:claude" "@openai/codex:codex" "@xai-official/grok:grok"; do
+  for pkg_bin in "@anthropic-ai/claude-code:claude" "@openai/codex:codex" "@xai-official/grok:grok" "@playwright/mcp:playwright-mcp"; do
     PKG="${pkg_bin%%:*}"
     BIN="${pkg_bin##*:}"
     if [ ! -e "$ENGINES_DIR/$BIN" ] && [ ! -d "$ENGINES_ROOT/lib/node_modules/$PKG" ]; then
@@ -126,9 +126,11 @@ if [ -f "$APP_DIR/agy" ]; then
   cp -f "$APP_DIR/agy" "$ENGINES_DIR/agy"
   chmod +x "$ENGINES_DIR/agy"
 fi
-for cli_name in agy claude codex grok; do
+for cli_name in agy claude codex grok playwright-mcp; do
   [ -e "$ENGINES_DIR/$cli_name" ] && ln -sfn "$ENGINES_DIR/$cli_name" "/usr/local/bin/$cli_name"
 done
+[ -x /opt/citrolabs/ego-lite/ego ] && ln -sfn /opt/citrolabs/ego-lite/ego /usr/local/bin/ego
+[ -x /opt/citrolabs/ego-lite/ego-browser ] && ln -sfn /opt/citrolabs/ego-lite/ego-browser /usr/local/bin/ego-browser
 [ -e "$ENGINES_DIR/patch_agy.py" ] && ln -sfn "$ENGINES_DIR/patch_agy.py" /usr/local/bin/patch-agy
 
 # Copy global AGENTS.md & unify skills symlink if missing
@@ -147,7 +149,8 @@ ln -sfn /home/vibecodetm/.gemini/config/skills /home/vibecodetm/.claude/skills
 rm -rf /home/vibecodetm/.codex/skills
 ln -sfn /home/vibecodetm/.gemini/config/skills /home/vibecodetm/.codex/skills
 
-# Register vibecodetm-memory MCP in supported engines without wiping custom entries
+# Register vibecodetm-memory and playwright MCP in supported engines without wiping custom entries
+mkdir -p /home/vibecodetm/.config/playwright-profile /home/vibecodetm/.config/CitroLabs/ego-lite
 node -e '
   const fs = require("fs");
   const ensureJson = (file, patchFn) => {
@@ -156,20 +159,29 @@ node -e '
     patchFn(cfg);
     fs.writeFileSync(file, JSON.stringify(cfg, null, 2) + "\n");
   };
+  const pwArgs = fs.existsSync("/opt/citrolabs/ego-lite/ego")
+    ? ["--executable-path", "/opt/citrolabs/ego-lite/ego", "--headless", "--no-sandbox", "--user-data-dir", "/home/vibecodetm/.config/playwright-profile"]
+    : ["--headless", "--no-sandbox", "--user-data-dir", "/home/vibecodetm/.config/playwright-profile"];
+  const hasPw = fs.existsSync("/usr/local/bin/playwright-mcp");
   ensureJson("/home/vibecodetm/.gemini/config/mcp_config.json", cfg => {
     cfg.mcpServers = cfg.mcpServers || {};
     cfg.mcpServers["vibecodetm-memory"] = cfg.mcpServers["vibecodetm-memory"] || { command: "node", args: ["/opt/vibecodetm-server/memory-mcp.js"] };
+    if (hasPw && !cfg.mcpServers.playwright) cfg.mcpServers.playwright = { command: "playwright-mcp", args: pwArgs };
   });
   ensureJson("/home/vibecodetm/.claude.json", cfg => {
     cfg.mcpServers = cfg.mcpServers || {};
     cfg.mcpServers["vibecodetm-memory"] = cfg.mcpServers["vibecodetm-memory"] || { type: "stdio", command: "node", args: ["/opt/vibecodetm-server/memory-mcp.js"], env: {} };
+    if (hasPw && !cfg.mcpServers.playwright) cfg.mcpServers.playwright = { type: "stdio", command: "playwright-mcp", args: pwArgs, env: {} };
   });
   const codex = "/home/vibecodetm/.codex/config.toml";
   let toml = fs.existsSync(codex) ? fs.readFileSync(codex, "utf8") : "";
   if (!toml.includes("[mcp_servers.vibecodetm-memory]")) {
     toml += (toml && !toml.endsWith("\n") ? "\n" : "") + "\n[mcp_servers.vibecodetm-memory]\ncommand = \"node\"\nargs = [\"/opt/vibecodetm-server/memory-mcp.js\"]\n";
-    fs.writeFileSync(codex, toml);
   }
+  if (hasPw && !toml.includes("[mcp_servers.playwright]")) {
+    toml += (toml && !toml.endsWith("\n") ? "\n" : "") + "\n[mcp_servers.playwright]\ncommand = \"playwright-mcp\"\nargs = " + JSON.stringify(pwArgs) + "\n";
+  }
+  fs.writeFileSync(codex, toml);
 '
 
 chown -R vibecodetm:vibecodetm "$APP_DIR" /home/vibecodetm /opt/vibecodetm-engines
@@ -186,6 +198,7 @@ cp -f "$APP_DIR/configs/vibecodetm-server.service" /etc/systemd/system/vibecodet
 cp -f "$APP_DIR/configs/vibecodetm-companion.service" /etc/systemd/system/vibecodetm-companion.service
 [ -f "$APP_DIR/configs/claude-bridge.service" ] && cp -f "$APP_DIR/configs/claude-bridge.service" /etc/systemd/system/claude-bridge.service
 [ -f "$APP_DIR/configs/vibecodetm-cloud-browser.service" ] && cp -f "$APP_DIR/configs/vibecodetm-cloud-browser.service" /etc/systemd/system/vibecodetm-cloud-browser.service
+[ -f "$APP_DIR/configs/ego-headless.service" ] && cp -f "$APP_DIR/configs/ego-headless.service" /etc/systemd/system/ego-headless.service
 bash "$APP_DIR/scripts/setup-updater-systemd.sh"
 
 systemctl daemon-reload
@@ -193,6 +206,9 @@ systemctl enable --now vibecodetm-server vibecodetm-companion
 [ -f /etc/systemd/system/claude-bridge.service ] && systemctl enable --now claude-bridge || true
 if [ -x /opt/citrolabs/ego-lite/ego ] && [ -f /etc/systemd/system/vibecodetm-cloud-browser.service ]; then
   systemctl enable --now vibecodetm-cloud-browser || true
+fi
+if [ -x /opt/citrolabs/ego-lite/ego ] && [ -f /etc/systemd/system/ego-headless.service ]; then
+  systemctl enable --now ego-headless || true
 fi
 
 if [ ! -f "$HTPASSWD_FILE" ] && command -v htpasswd >/dev/null 2>&1; then

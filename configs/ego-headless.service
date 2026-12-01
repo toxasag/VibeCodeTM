@@ -1,0 +1,17 @@
+[Unit]
+Description=Ego-Lite Headless Browser Service for VibeCode Agents
+After=network.target
+
+[Service]
+Type=simple
+User=vibecodetm
+Group=vibecodetm
+WorkingDirectory=/home/vibecodetm
+Environment=HOME=/home/vibecodetm
+ExecStart=/opt/citrolabs/ego-lite/ego --headless=new --startup-ego-browser-service --no-sandbox --no-first-run --user-data-dir=/home/vibecodetm/.config/CitroLabs/ego-lite --ozone-platform=headless --use-angle=swiftshader-webgl
+Restart=always
+RestartSec=3
+KillMode=process
+
+[Install]
+WantedBy=multi-user.target

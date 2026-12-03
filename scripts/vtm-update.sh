@@ -460,6 +460,9 @@ if [ -f "$APP_DIR/scripts/install-gemini-api.sh" ] && [ -d "$ENGINES_BIN" ]; the
   VTM_ENGINES_DIR="$ENGINES_BIN" bash "$APP_DIR/scripts/install-gemini-api.sh" || true
   chown vibecodetm:vibecodetm "$ENGINES_BIN/gemini-api" "$ENGINES_BIN/gemini-api.bin" 2>/dev/null || true
 fi
+if [ -f "$APP_DIR/scripts/install-agent-toolkit.sh" ] && [ -d "$ENGINES_BIN" ]; then
+  VTM_ENGINES_DIR="$ENGINES_BIN" bash "$APP_DIR/scripts/install-agent-toolkit.sh" || true
+fi
 if [ -f "$APP_DIR/vtm-verify.js" ] && [ -d "$ENGINES_BIN" ]; then
   ln -sfn "$APP_DIR/vtm-verify.js" "$ENGINES_BIN/vtm-verify"
   [ -d /usr/local/bin ] && ln -sfn "$ENGINES_BIN/vtm-verify" /usr/local/bin/vtm-verify

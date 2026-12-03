@@ -153,7 +153,11 @@ if [ -f "$APP_DIR/scripts/install-gemini-api.sh" ]; then
   echo "-> Проверяю и устанавливаю gemini-api CLI (v0.5.1)..."
   VTM_ENGINES_DIR="$ENGINES_DIR" bash "$APP_DIR/scripts/install-gemini-api.sh" || echo "WARN: не удалось установить gemini-api"
 fi
-for cli_name in agy claude codex grok playwright-mcp gemini-api; do
+if [ -f "$APP_DIR/scripts/install-agent-toolkit.sh" ]; then
+  echo "-> Проверяю и устанавливаю Agent Toolkit (gitleaks, markitdown, crawl4ai)..."
+  VTM_ENGINES_DIR="$ENGINES_DIR" bash "$APP_DIR/scripts/install-agent-toolkit.sh" || echo "WARN: не удалось установить agent toolkit"
+fi
+for cli_name in agy claude codex grok playwright-mcp gemini-api gitleaks markitdown crwl; do
   [ -e "$ENGINES_DIR/$cli_name" ] && ln -sfn "$ENGINES_DIR/$cli_name" "/usr/local/bin/$cli_name"
 done
 if [ -f "$APP_DIR/vtm-verify.js" ]; then

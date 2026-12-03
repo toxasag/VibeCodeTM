@@ -2,6 +2,7 @@
 "use strict";
 
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const { execFileSync, spawnSync } = require("child_process");
 const {
@@ -17,6 +18,9 @@ const PROJECTS_ROOT = "/home/vibecodetm/projects";
 const GEMINI_API_BIN = fs.existsSync("/opt/vibecodetm-engines/bin/gemini-api")
   ? "/opt/vibecodetm-engines/bin/gemini-api"
   : "gemini-api";
+const GITLEAKS_BIN = fs.existsSync("/opt/vibecodetm-engines/bin/gitleaks")
+  ? "/opt/vibecodetm-engines/bin/gitleaks"
+  : "gitleaks";
 
 const IGNORE_PREFIXES = ["node_modules/", ".git/", "dist/", "build/", ".venv/", "__pycache__/"];
 const IGNORE_BASENAMES = new Set(["server-bundle.cjs", "package-lock.json"]);
@@ -156,7 +160,65 @@ function maskToken(s) {
   return `${s.slice(0, 6)}...${s.slice(-4)}`;
 }
 
-function scanDiffDeterministically(diffText) {
+function runGitleaksOnFiles(cwd, files) {
+  let stageRoot = "";
+  try {
+    stageRoot = fs.mkdtempSync(path.join(os.tmpdir(), "vtm-gl-"));
+    const scanDir = path.join(stageRoot, "files");
+    const reportPath = path.join(stageRoot, "gl-report.json");
+    fs.mkdirSync(scanDir, { recursive: true });
+
+    let copied = 0;
+    for (const rel of files.slice(0, 60)) {
+      const src = path.join(cwd, rel);
+      try {
+        const st = fs.statSync(src);
+        if (!st.isFile() || st.size > 1024 * 1024) continue;
+        const dst = path.join(scanDir, rel);
+        fs.mkdirSync(path.dirname(dst), { recursive: true });
+        fs.copyFileSync(src, dst);
+        copied++;
+      } catch {}
+    }
+
+    if (copied === 0) {
+      return { available: true, findingsCount: 0, blockers: [] };
+    }
+
+    const res = spawnSync(
+      GITLEAKS_BIN,
+      ["dir", scanDir, "--no-banner", "--redact=80", "--report-format", "json", "--report-path", reportPath, "--exit-code", "0"],
+      { encoding: "utf8", timeout: 10000 }
+    );
+    if (res.error || res.status !== 0) {
+      return { available: false, findingsCount: 0, blockers: [] };
+    }
+
+    let findings = [];
+    if (fs.existsSync(reportPath)) {
+      const raw = fs.readFileSync(reportPath, "utf8").trim();
+      if (raw) findings = JSON.parse(raw);
+    }
+    if (!Array.isArray(findings)) findings = [];
+
+    const blockers = findings.slice(0, 15).map(item => {
+      const rule = item.RuleID || "secret";
+      const fileRel = String(item.File || "").replace(scanDir + path.sep, "") || String(item.File || "");
+      const lineNo = item.StartLine ? `:${item.StartLine}` : "";
+      const sec = item.Secret ? ` (${maskToken(String(item.Secret))})` : "";
+      return `Gitleaks [${rule}] в ${fileRel}${lineNo}${sec}`;
+    });
+    return { available: true, findingsCount: findings.length, blockers };
+  } catch {
+    return { available: false, findingsCount: 0, blockers: [] };
+  } finally {
+    if (stageRoot) {
+      try { fs.rmSync(stageRoot, { recursive: true, force: true }); } catch {}
+    }
+  }
+}
+
+function scanDiffDeterministically(diffText, { skipSecrets = false } = {}) {
   const blockers = [];
   const warnings = [];
   let currentFile = "";
@@ -176,11 +238,13 @@ function scanDiffDeterministically(diffText) {
       if (/^(<{7}|>{7})/.test(content)) {
         blockers.push(`Маркер конфликта Git в ${currentFile || "diff"}: ${content.slice(0, 40)}`);
       }
-      for (const rule of SECRET_RULES) {
-        rule.re.lastIndex = 0;
-        const m = rule.re.exec(content);
-        if (m) {
-          blockers.push(`Обнаружен потенциальный секрет (${rule.name}: ${maskToken(m[0])}) в ${currentFile || "diff"}`);
+      if (!skipSecrets) {
+        for (const rule of SECRET_RULES) {
+          rule.re.lastIndex = 0;
+          const m = rule.re.exec(content);
+          if (m) {
+            blockers.push(`Обнаружен потенциальный секрет (${rule.name}: ${maskToken(m[0])}) в ${currentFile || "diff"}`);
+          }
         }
       }
       if (isTestFile && /\b(assert|expect\s*\(|test\s*\(|it\s*\(|def\s+test_)/.test(content)) {
@@ -423,6 +487,7 @@ function verifyProjectChanges({
       projectPath: resolvedProject,
       files: [],
       syntaxChecks: [],
+      gitleaks: { available: false, findingsCount: 0 },
       blockers: [],
       warnings: [],
       graphContext: { importers: {}, pastIssues: [] },
@@ -443,8 +508,13 @@ function verifyProjectChanges({
     }
   }
 
+  const gl = runGitleaksOnFiles(top, files);
+  if (gl.available && gl.blockers.length) {
+    blockers.push(...gl.blockers);
+  }
+
   const diffText = collectDiffText(top, baseRef, files);
-  const det = scanDiffDeterministically(diffText);
+  const det = scanDiffDeterministically(diffText, { skipSecrets: gl.available });
   blockers.push(...det.blockers);
   warnings.push(...det.warnings);
 
@@ -475,6 +545,7 @@ function verifyProjectChanges({
     projectPath: resolvedProject,
     files,
     syntaxChecks,
+    gitleaks: { available: gl.available, findingsCount: gl.findingsCount },
     blockers,
     warnings,
     graphContext,
@@ -501,6 +572,9 @@ function formatVerifyReport(r) {
   if (r.syntaxChecks.length) {
     const okCnt = r.syntaxChecks.filter(c => c.ok).length;
     lines.push(`Синтаксис: ${okCnt}/${r.syntaxChecks.length} OK`);
+  }
+  if (r.gitleaks && r.gitleaks.available) {
+    lines.push(`Gitleaks: ${r.gitleaks.findingsCount === 0 ? "секретов не найдено" : `найдено ${r.gitleaks.findingsCount}`}`);
   }
   if (r.blockers.length) {
     lines.push("\nБлокеры:");

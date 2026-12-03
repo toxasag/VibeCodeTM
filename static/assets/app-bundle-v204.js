@@ -2895,17 +2895,17 @@ function UY(){
     }
 
     // 5. Delete permanently
-    addItem('🗑️', 'Удалить проект навсегда', () => {
+    addItem('🗑️', 'Удалить проект (в корзину)', () => {
       const confirmFn = typeof showConfirmModal === 'function' ? showConfirmModal : (opts) => { if (confirm(opts.title)) opts.onConfirm(); };
       const folderNote = isDiff
-        ? '⚠️ <b>ВНИМАНИЕ:</b> Проект в интерфейсе называется «' + safeEsc(displayTitle) + '», но его реальная папка на диске сервера — <code>' + safeEsc(actualFullPath) + '</code>.<br><br>Папка <code>' + safeEsc(actualFullPath) + '</code> и все файлы внутри будут <b>БЕЗВОЗВРАТНО УДАЛЕНЫ</b> вместе со всеми сессиями!'
-        : '⚠️ <b>ВНИМАНИЕ:</b> Проект «' + safeEsc(displayTitle) + '» и все его файлы в папке <code>' + safeEsc(actualFullPath) + '</code> будут БЕЗВОЗВРАТНО УДАЛЕНЫ с сервера вместе с историей сессий!';
+        ? '⚠️ <b>ВНИМАНИЕ:</b> Проект в интерфейсе называется «' + safeEsc(displayTitle) + '», но его реальная папка на диске сервера — <code>' + safeEsc(actualFullPath) + '</code>.<br><br>Папка <code>' + safeEsc(actualFullPath) + '</code> будет перемещена в <b>Корзину</b> (восстановить можно в Настройки → Проекты), а её сессии будут удалены из списка.'
+        : '⚠️ <b>ВНИМАНИЕ:</b> Проект «' + safeEsc(displayTitle) + '» и все его файлы в папке <code>' + safeEsc(actualFullPath) + '</code> будут перемещены в <b>Корзину</b> (восстановить можно в Настройки → Проекты), а сессии отвязаны.';
 
       confirmFn({
         title: 'Удалить проект «' + displayTitle + '»' + (isDiff ? ' (' + actualFolderName + ')' : '') + '?',
         message: folderNote,
         danger: true,
-        confirmText: 'Удалить навсегда',
+        confirmText: 'Переместить в корзину',
         onConfirm: async () => {
           try {
             if (typeof showVibeToast === 'function') showVibeToast('Удаление проекта «' + actualFolderName + '»...');
@@ -2917,7 +2917,7 @@ function UY(){
             const json = await res.json();
             if (json.ok) {
               try {
-                const purgeTargets = [actualFolderName, displayTitle, actualFullPath, 'CRM-PLUS', 'crm-plus', 'voxly', 'c96d1e9a'].filter(Boolean);
+                const purgeTargets = [actualFolderName, displayTitle, actualFullPath].filter(Boolean);
                 if (typeof window.__vf_deepPurgeProject === 'function') {
                   window.__vf_deepPurgeProject(purgeTargets);
                 }
@@ -3351,12 +3351,12 @@ function UY(){
         });
 
         // 5. Delete project
-        addItem('🗑️', 'Удалить проект навсегда', () => {
+        addItem('🗑️', 'Удалить проект (в корзину)', () => {
           showConfirmModal({
             title: 'Удалить проект «' + projectName + '»?',
-            message: '⚠️ <b>ВНИМАНИЕ:</b> Проект «' + projectName + '» и все его файлы в папке <code>/home/vibecodetm/projects/' + projectName + '</code> будут БЕЗВОЗВРАТНО УДАЛЕНЫ с сервера вместе с историей сессий!',
+            message: '⚠️ <b>ВНИМАНИЕ:</b> Проект «' + projectName + '» и все его файлы в папке <code>/home/vibecodetm/projects/' + projectName + '</code> будут перемещены в <b>Корзину</b> (восстановить можно в Настройки → Проекты), а сессии отвязаны.',
             danger: true,
-            confirmText: 'Удалить навсегда',
+            confirmText: 'Переместить в корзину',
             onConfirm: async () => {
               try {
                 showVibeToast('Удаление проекта «' + projectName + '»...');
@@ -3369,7 +3369,7 @@ function UY(){
                 if (json.ok) {
                   try {
                     if (typeof window.__vf_deepPurgeProject === 'function') {
-                      window.__vf_deepPurgeProject([projectName, 'CRM-PLUS', 'crm-plus', 'voxly', 'c96d1e9a']);
+                      window.__vf_deepPurgeProject([projectName]);
                     }
                   } catch(e) {}
                   showVibeToast('Проект «' + projectName + '» удалён');
@@ -3935,6 +3935,262 @@ function UY(){
   }
 
   // 8. Global Polling Loop (Lightweight, non-destructive)
+
+  function injectSettingsProjectsTab() {
+    if (!document.getElementById("vtm-projects-tab-styles")) {
+      const st = document.createElement("style");
+      st.id = "vtm-projects-tab-styles";
+      st.textContent = `
+        #vtm-settings-projects-tab-btn.vtm-active {
+          background: rgba(16, 185, 129, 0.14) !important;
+          color: #10b981 !important;
+          border: 1px solid rgba(16, 185, 129, 0.35) !important;
+          font-weight: 600 !important;
+        }
+        #vtm-settings-projects-panel {
+          padding: 4px 2px 32px;
+          color: inherit;
+        }
+        .vtm-proj-card {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          padding: 12px 14px;
+          border-radius: 10px;
+          border: 1px solid rgba(128, 128, 128, 0.22);
+          background: rgba(128, 128, 128, 0.05);
+          margin-bottom: 8px;
+        }
+        .vtm-proj-btn {
+          padding: 5px 10px;
+          border-radius: 7px;
+          font-size: 12px;
+          font-weight: 500;
+          border: 1px solid rgba(128, 128, 128, 0.28);
+          background: rgba(128, 128, 128, 0.08);
+          color: inherit;
+          cursor: pointer;
+          white-space: nowrap;
+        }
+        .vtm-proj-btn:hover { background: rgba(128, 128, 128, 0.16); }
+        .vtm-proj-btn-danger {
+          border-color: rgba(239, 68, 68, 0.45);
+          color: #ef4444;
+          background: rgba(239, 68, 68, 0.08);
+        }
+        .vtm-proj-btn-danger:hover { background: rgba(239, 68, 68, 0.16); }
+        .vtm-proj-btn-primary {
+          border-color: rgba(16, 185, 129, 0.45);
+          color: #10b981;
+          background: rgba(16, 185, 129, 0.1);
+        }
+        .vtm-proj-btn-primary:hover { background: rgba(16, 185, 129, 0.2); }
+      `;
+      document.head.appendChild(st);
+    }
+
+    const allBtns = Array.from(document.querySelectorAll("aside button, nav button, .max-w-5xl button, main button"));
+    const worktreesBtn = allBtns.find(b => (b.textContent || "").trim() === "Копии проектов" && b.id !== "vtm-settings-projects-tab-btn");
+    if (!worktreesBtn) return;
+
+    const navContainer = worktreesBtn.parentElement;
+    if (!navContainer) return;
+
+    // Locate the sidebar column and sibling content area in Settings
+    let sidebarRoot = navContainer;
+    let contentPane = null;
+    for (let i = 0; i < 6 && sidebarRoot && sidebarRoot.parentElement; i++) {
+      const parent = sidebarRoot.parentElement;
+      const children = Array.from(parent.children).filter(el => el.nodeType === 1 && el.tagName !== "STYLE" && el.id !== "vtm-settings-projects-panel");
+      if (children.length >= 2) {
+        const other = children.find(el => el !== sidebarRoot && el.getBoundingClientRect().width > 240);
+        if (other) {
+          contentPane = other;
+          break;
+        }
+      }
+      sidebarRoot = parent;
+    }
+    if (!contentPane) return;
+
+    const esc = (s) => String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+    const fmtDate = (ms) => ms ? new Date(ms).toLocaleString("ru-RU", { day:"2-digit", month:"2-digit", year:"2-digit", hour:"2-digit", minute:"2-digit" }) : "";
+
+    async function renderProjectsPanel(panel) {
+      panel.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+        <div>
+          <h2 style="font-size:18px;font-weight:600;margin:0;">Проекты на сервере</h2>
+          <p style="font-size:12px;opacity:0.7;margin:4px 0 0;">Управление папками в <code>/home/vibecodetm/projects</code>, архивом и корзиной.</p>
+        </div>
+        <button class="vtm-proj-btn" data-action="refresh">Обновить</button>
+      </div>
+      <div style="font-size:13px;opacity:0.7;padding:12px 0;">Загрузка списка проектов...</div>`;
+      panel.querySelector("[data-action=refresh]")?.addEventListener("click", () => renderProjectsPanel(panel));
+
+      try {
+        const res = await fetch("/api/projects/manage");
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "Ошибка загрузки");
+
+        const activeHtml = (data.active || []).length
+          ? data.active.map(p => `
+            <div class="vtm-proj-card">
+              <div style="min-width:0;flex:1;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span style="font-weight:600;font-size:14px;">${esc(p.name)}</span>
+                  <span style="font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid ${p.isGit ? "rgba(16,185,129,0.4)" : "rgba(245,158,11,0.4)"};color:${p.isGit ? "#10b981" : "#f59e0b"};">${p.isGit ? "Git" : "Без Git"}</span>
+                  <span style="font-size:11px;opacity:0.65;">Сессий: ${Number(p.sessionsCount || 0)}</span>
+                </div>
+                <div style="font-size:11px;opacity:0.65;margin-top:3px;word-break:break-all;"><code>${esc(p.path)}</code> · ${esc(fmtDate(p.mtime))}</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <a class="vtm-proj-btn" style="text-decoration:none;" href="/api/projects/download-zip?project=${encodeURIComponent(p.name)}" download>ZIP</a>
+                <button class="vtm-proj-btn" data-act="archive" data-name="${esc(p.name)}">В архив</button>
+                <button class="vtm-proj-btn vtm-proj-btn-danger" data-act="trash" data-name="${esc(p.name)}" data-path="${esc(p.path)}">В корзину</button>
+              </div>
+            </div>`).join("")
+          : `<div style="font-size:13px;opacity:0.65;padding:8px 0;">Активных проектов нет.</div>`;
+
+        const archivedHtml = (data.archived || []).length
+          ? data.archived.map(p => `
+            <div class="vtm-proj-card">
+              <div style="min-width:0;flex:1;">
+                <div style="font-weight:600;font-size:13px;">${esc(p.name)}</div>
+                <div style="font-size:11px;opacity:0.65;">${esc(p.id)} · ${esc(fmtDate(p.mtime))}</div>
+              </div>
+              <button class="vtm-proj-btn vtm-proj-btn-primary" data-act="restore" data-source="archive" data-id="${esc(p.id)}" data-name="${esc(p.name)}">Восстановить</button>
+            </div>`).join("")
+          : `<div style="font-size:12px;opacity:0.6;padding:4px 0;">Архив пуст.</div>`;
+
+        const trashedHtml = (data.trashed || []).length
+          ? data.trashed.map(p => `
+            <div class="vtm-proj-card">
+              <div style="min-width:0;flex:1;">
+                <div style="font-weight:600;font-size:13px;">${esc(p.name)}</div>
+                <div style="font-size:11px;opacity:0.65;">${esc(p.id)} · ${esc(fmtDate(p.mtime))}</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <button class="vtm-proj-btn vtm-proj-btn-primary" data-act="restore" data-source="trash" data-id="${esc(p.id)}" data-name="${esc(p.name)}">Восстановить</button>
+                <button class="vtm-proj-btn vtm-proj-btn-danger" data-act="purge" data-id="${esc(p.id)}" data-name="${esc(p.name)}">Удалить навсегда</button>
+              </div>
+            </div>`).join("")
+          : `<div style="font-size:12px;opacity:0.6;padding:4px 0;">Корзина пуста.</div>`;
+
+        panel.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+            <div>
+              <h2 style="font-size:18px;font-weight:600;margin:0;">Проекты (${(data.active || []).length})</h2>
+              <p style="font-size:12px;opacity:0.7;margin:4px 0 0;">Каталог: <code>/home/vibecodetm/projects</code> · Удаление переносит в корзину <code>~/.trash</code></p>
+            </div>
+            <button class="vtm-proj-btn" data-action="refresh">Обновить</button>
+          </div>
+          <div style="margin-bottom:20px;">
+            <div style="font-size:12px;font-weight:600;text-transform:uppercase;opacity:0.65;margin-bottom:8px;">Активные</div>
+            ${activeHtml}
+          </div>
+          <div style="margin-bottom:20px;">
+            <div style="font-size:12px;font-weight:600;text-transform:uppercase;opacity:0.65;margin-bottom:8px;">Архив (${(data.archived || []).length})</div>
+            ${archivedHtml}
+          </div>
+          <div>
+            <div style="font-size:12px;font-weight:600;text-transform:uppercase;opacity:0.65;margin-bottom:8px;">Корзина (${(data.trashed || []).length})</div>
+            ${trashedHtml}
+          </div>`;
+
+        panel.querySelector("[data-action=refresh]")?.addEventListener("click", () => renderProjectsPanel(panel));
+        panel.querySelectorAll("[data-act]").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const act = btn.dataset.act;
+            const name = btn.dataset.name;
+            const pPath = btn.dataset.path;
+            const id = btn.dataset.id;
+            const source = btn.dataset.source;
+            const runAction = async (url, payload, okMsg) => {
+              const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+              const j = await r.json();
+              if (!j.ok) throw new Error(j.error || "Ошибка операции");
+              if (typeof showVibeToast === "function") showVibeToast(okMsg);
+              await renderProjectsPanel(panel);
+            };
+            try {
+              if (act === "archive") {
+                showConfirmModal({
+                  title: "Архивировать «" + name + "»?",
+                  message: "Проект будет перемещён в <code>/home/vibecodetm/projects/.archive</code>, сессии отвязаны.",
+                  confirmText: "В архив",
+                  onConfirm: () => runAction("/api/projects/archive", { project: name }, "Проект «" + name + "» перемещён в архив").catch(e => alert(e.message))
+                });
+              } else if (act === "trash") {
+                showConfirmModal({
+                  title: "Переместить «" + name + "» в корзину?",
+                  message: "Папка <code>" + esc(pPath) + "</code> будет перенесена в корзину <code>~/.trash</code> (можно восстановить позже), сессии отвязаны.",
+                  danger: true,
+                  confirmText: "В корзину",
+                  onConfirm: () => runAction("/api/projects/delete", { project: name, projectPath: pPath }, "Проект «" + name + "» перемещён в корзину").catch(e => alert(e.message))
+                });
+              } else if (act === "restore") {
+                await runAction("/api/projects/restore", { source, id }, "Проект «" + name + "» восстановлен");
+              } else if (act === "purge") {
+                showConfirmModal({
+                  title: "Удалить «" + name + "» навсегда?",
+                  message: "⚠️ Папка <code>" + esc(id) + "</code> будет удалена из корзины безвозвратно.",
+                  danger: true,
+                  confirmText: "Удалить навсегда",
+                  onConfirm: () => runAction("/api/projects/purge-trash", { id }, "Удалено навсегда: " + name).catch(e => alert(e.message))
+                });
+              }
+            } catch (err) {
+              alert("Ошибка: " + err.message);
+            }
+          });
+        });
+      } catch (err) {
+        panel.innerHTML = `<div style="color:#ef4444;font-size:13px;">Не удалось загрузить проекты: ${esc(err.message)}</div>`;
+      }
+    }
+
+    let projBtn = document.getElementById("vtm-settings-projects-tab-btn");
+    if (!projBtn) {
+      projBtn = worktreesBtn.cloneNode(true);
+      projBtn.id = "vtm-settings-projects-tab-btn";
+      projBtn.textContent = "Проекты";
+      projBtn.className = (worktreesBtn.className || "").replace(/bg-[^\s]+|text-emerald[^\s]+|border-emerald[^\s]+|font-semibold/g, "");
+      navContainer.insertBefore(projBtn, worktreesBtn);
+
+      projBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        projBtn.classList.add("vtm-active");
+
+        let panel = document.getElementById("vtm-settings-projects-panel");
+        if (!panel) {
+          panel = document.createElement("div");
+          panel.id = "vtm-settings-projects-panel";
+          panel.className = contentPane.className || "";
+          contentPane.parentElement.insertBefore(panel, contentPane.nextSibling);
+        }
+        contentPane.style.display = "none";
+        panel.style.display = "";
+        renderProjectsPanel(panel);
+      });
+
+      const settingsSidebar = sidebarRoot;
+      if (!settingsSidebar.dataset.vtmProjListener) {
+        settingsSidebar.dataset.vtmProjListener = "1";
+        settingsSidebar.addEventListener("click", (ev) => {
+          const btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+          if (!btn || btn.id === "vtm-settings-projects-tab-btn") return;
+          const pBtn = document.getElementById("vtm-settings-projects-tab-btn");
+          if (pBtn) pBtn.classList.remove("vtm-active");
+          const panel = document.getElementById("vtm-settings-projects-panel");
+          if (panel) panel.style.display = "none";
+          if (contentPane) contentPane.style.display = "";
+        }, true);
+      }
+    }
+  }
+
   setInterval(() => {
     try { if (typeof fixPreviewIframes === "function") fixPreviewIframes(); } catch(e) {}
     try { if (typeof injectOrchestratorHeaderAndPresets === "function") injectOrchestratorHeaderAndPresets(); } catch(e) {}
@@ -3974,6 +4230,7 @@ function UY(){
     try { injectFeedTimestamps(); } catch(e) {}
     try { removeSessionPopover(); } catch(e) {}
     try { suppressCodeZeroBanners(); } catch(e) {}
+    try { injectSettingsProjectsTab(); } catch(e) {}
   }, 400);
 
   console.log("VibeCode UI Enhancements v3.5 (Context-Aware Skills Assistant & Compact Drawer) initialized.");

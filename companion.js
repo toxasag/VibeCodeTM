@@ -10,6 +10,7 @@ const { execFile, execFileSync } = require('child_process');
 const crypto = require('crypto');
 
 const PROJECTS_ROOT = '/home/vibecodetm/projects';
+const TRASH_DIR = path.join(path.dirname(PROJECTS_ROOT), '.trash');
 const SKILLS_ROOT = '/home/vibecodetm/.gemini/config/skills';
 const SYSTEM_SKILLS_ROOT = '/home/vibecodetm/.gemini/antigravity-cli/builtin/skills';
 const GLOBAL_AGENTS_MD = '/home/vibecodetm/AGENTS.md';
@@ -1483,43 +1484,37 @@ const server = http.createServer(async (req, res) => {
 
     
 function resolveProjectTarget(project, projectPath) {
+    // Strict resolution: ONLY direct existing subdirectories of PROJECTS_ROOT.
+    // Never guess via SQL LIKE or hardcoded aliases.
     if (projectPath && typeof projectPath === "string") {
         const resolved = path.resolve(projectPath);
-        if (resolved.startsWith(PROJECTS_ROOT + path.sep) && fs.existsSync(resolved)) {
+        const base = path.basename(resolved);
+        if (
+            path.dirname(resolved) === PROJECTS_ROOT &&
+            base &&
+            !base.startsWith(".") &&
+            !base.includes("..") &&
+            fs.existsSync(resolved) &&
+            fs.statSync(resolved).isDirectory()
+        ) {
             return resolved;
         }
+        return null;
     }
-    const clean = (project || "").trim();
-    if (!clean || clean.includes("..") || clean.startsWith(".")) return null;
+    const clean = String(project || "").trim();
+    if (!clean || clean.startsWith(".") || clean.includes("..") || clean.includes("/") || clean.includes("\\")) {
+        return null;
+    }
     const direct = path.join(PROJECTS_ROOT, clean);
-    if (fs.existsSync(direct)) return direct;
-
+    if (path.dirname(direct) === PROJECTS_ROOT && fs.existsSync(direct) && fs.statSync(direct).isDirectory()) {
+        return direct;
+    }
     try {
-        const entries = fs.readdirSync(PROJECTS_ROOT);
-        const ci = entries.find(e => e.toLowerCase() === clean.toLowerCase());
-        if (ci) return path.join(PROJECTS_ROOT, ci);
-    } catch(e) {}
-
-    // Check DB sessions for matching project_path
-    if (fs.existsSync(DB_FILE)) {
-        try {
-            const db = getDb();
-            const row = db.prepare("SELECT project_path FROM sessions WHERE project_path = ? OR project_path LIKE ? OR project_path LIKE ? LIMIT 1").get(
-                path.join(PROJECTS_ROOT, clean),
-                `%/${clean}`,
-                `%/${clean}/%`
-            );
-            db.close();
-            if (row && row.project_path && row.project_path.startsWith(PROJECTS_ROOT) && fs.existsSync(row.project_path)) {
-                return row.project_path;
-            }
-        } catch(e) {}
-    }
-    // Check known aliases
-    if (clean.toLowerCase() === "voxly" && fs.existsSync(path.join(PROJECTS_ROOT, "CRM-PLUS"))) {
-        return path.join(PROJECTS_ROOT, "CRM-PLUS");
-    }
-    return direct;
+        const entries = fs.readdirSync(PROJECTS_ROOT, { withFileTypes: true });
+        const ci = entries.find(e => e.isDirectory() && !e.name.startsWith(".") && e.name.toLowerCase() === clean.toLowerCase());
+        if (ci) return path.join(PROJECTS_ROOT, ci.name);
+    } catch (e) {}
+    return null;
 }
 
     // Projects download ZIP archive
@@ -1633,7 +1628,7 @@ function resolveProjectTarget(project, projectPath) {
         return;
     }
 
-    // Projects deletion
+    // Projects deletion (safe move to Trash instead of rmSync)
     if (url.pathname === '/api/projects/delete' && req.method === 'POST') {
         let body = '';
         req.on('data', c => {
@@ -1642,19 +1637,20 @@ function resolveProjectTarget(project, projectPath) {
         });
         req.on('end', () => {
             try {
-                const { project, projectPath } = JSON.parse(body);
+                const { project, projectPath } = JSON.parse(body || '{}');
                 const target = resolveProjectTarget(project, projectPath);
                 if (!target) {
-                    res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-                    return res.end(JSON.stringify({ error: 'Недопустимое имя проекта' }));
+                    res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+                    return res.end(JSON.stringify({ ok: false, error: 'Папка проекта не найдена на диске' }));
                 }
-                if (fs.existsSync(target)) {
-                    fs.rmSync(target, { recursive: true, force: true });
-                }
+                const deletedName = path.basename(target);
+                fs.mkdirSync(TRASH_DIR, { recursive: true });
+                const trashDest = path.join(TRASH_DIR, deletedName + '_' + Date.now());
+                fs.renameSync(target, trashDest);
+
                 if (fs.existsSync(DB_FILE)) {
                     try {
                         const db = getDb();
-                        // Strict target matching only: never broad substring LIKE
                         const delSessions = db.prepare("DELETE FROM sessions WHERE project_path = ? OR project_path = ? OR project_path LIKE ?");
                         delSessions.run(target, target + "/", target + "/%");
                         db.exec(`
@@ -1664,16 +1660,156 @@ function resolveProjectTarget(project, projectPath) {
                             DELETE FROM autopilot_runs WHERE session_id NOT IN (SELECT id FROM sessions);
                         `);
                         db.close();
-                    } catch(e) {
+                    } catch (e) {
                         console.error("[DeleteProject] DB cleanup error:", e.message);
                     }
                 }
-                const deletedName = path.basename(target);
                 res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-                res.end(JSON.stringify({ ok: true, deleted: deletedName }));
+                res.end(JSON.stringify({ ok: true, deleted: deletedName, trashedTo: trashDest }));
             } catch (e) {
                 res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-                res.end(JSON.stringify({ error: e.message }));
+                res.end(JSON.stringify({ ok: false, error: e.message }));
+            }
+        });
+        return;
+    }
+
+    // Projects overview for Settings -> Projects (active, archive, trash)
+    if (url.pathname === '/api/projects/manage' && req.method === 'GET') {
+        try {
+            if (!fs.existsSync(PROJECTS_ROOT)) fs.mkdirSync(PROJECTS_ROOT, { recursive: true });
+            const sessionCounts = {};
+            if (fs.existsSync(DB_FILE)) {
+                try {
+                    const db = getDb();
+                    const rows = db.prepare("SELECT project_path, COUNT(*) as cnt FROM sessions GROUP BY project_path").all();
+                    for (const r of rows) {
+                        if (r.project_path) sessionCounts[path.resolve(r.project_path)] = r.cnt;
+                    }
+                    db.close();
+                } catch (e) {}
+            }
+
+            const active = [];
+            for (const ent of fs.readdirSync(PROJECTS_ROOT, { withFileTypes: true })) {
+                if (ent.isDirectory() && !ent.name.startsWith('.')) {
+                    const pPath = path.join(PROJECTS_ROOT, ent.name);
+                    let mtime = 0;
+                    try { mtime = fs.statSync(pPath).mtimeMs; } catch (e) {}
+                    active.push({
+                        name: ent.name,
+                        path: pPath,
+                        isGit: fs.existsSync(path.join(pPath, '.git')),
+                        mtime,
+                        sessionsCount: sessionCounts[pPath] || 0
+                    });
+                }
+            }
+            active.sort((a, b) => b.mtime - a.mtime);
+
+            const readBucket = (dir) => {
+                if (!fs.existsSync(dir)) return [];
+                const out = [];
+                for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+                    if (!ent.isDirectory() || ent.name.startsWith('.')) continue;
+                    const pPath = path.join(dir, ent.name);
+                    let mtime = 0;
+                    try { mtime = fs.statSync(pPath).mtimeMs; } catch (e) {}
+                    out.push({
+                        id: ent.name,
+                        name: ent.name.replace(/_\d{13}$/, ''),
+                        path: pPath,
+                        mtime
+                    });
+                }
+                out.sort((a, b) => b.mtime - a.mtime);
+                return out;
+            };
+
+            const archived = readBucket(path.join(PROJECTS_ROOT, '.archive'));
+            const trashed = readBucket(TRASH_DIR);
+
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: true, active, archived, trashed }));
+        } catch (e) {
+            res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: e.message }));
+        }
+        return;
+    }
+
+    // Restore project from .archive or .trash back to PROJECTS_ROOT
+    if (url.pathname === '/api/projects/restore' && req.method === 'POST') {
+        let body = '';
+        req.on('data', c => {
+            body += c;
+            if (body.length > 1e6) { req.destroy(); }
+        });
+        req.on('end', () => {
+            try {
+                const { source, id, targetName } = JSON.parse(body || '{}');
+                if (source !== 'archive' && source !== 'trash') {
+                    res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+                    return res.end(JSON.stringify({ ok: false, error: 'Недопустимый источник восстановления' }));
+                }
+                const cleanId = String(id || '').trim();
+                if (!cleanId || cleanId.startsWith('.') || cleanId.includes('/') || cleanId.includes('\\') || cleanId.includes('..')) {
+                    res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+                    return res.end(JSON.stringify({ ok: false, error: 'Недопустимый ID проекта' }));
+                }
+                const baseDir = source === 'archive' ? path.join(PROJECTS_ROOT, '.archive') : TRASH_DIR;
+                const srcPath = path.join(baseDir, cleanId);
+                if (!fs.existsSync(srcPath) || !fs.statSync(srcPath).isDirectory()) {
+                    res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+                    return res.end(JSON.stringify({ ok: false, error: 'Проект не найден в выбранном разделе' }));
+                }
+                const finalName = String(targetName || cleanId.replace(/_\d{13}$/, '')).trim();
+                if (!finalName || finalName.startsWith('.') || !/^[a-zA-Z0-9_.-]+$/.test(finalName)) {
+                    res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+                    return res.end(JSON.stringify({ ok: false, error: 'Недопустимое целевое имя проекта' }));
+                }
+                const destPath = path.join(PROJECTS_ROOT, finalName);
+                if (fs.existsSync(destPath)) {
+                    res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
+                    return res.end(JSON.stringify({ ok: false, error: 'Папка с таким именем уже существует' }));
+                }
+                fs.renameSync(srcPath, destPath);
+                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+                res.end(JSON.stringify({ ok: true, restored: finalName, path: destPath }));
+            } catch (e) {
+                res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+                res.end(JSON.stringify({ ok: false, error: e.message }));
+            }
+        });
+        return;
+    }
+
+    // Permanently purge a single folder from Trash
+    if (url.pathname === '/api/projects/purge-trash' && req.method === 'POST') {
+        let body = '';
+        req.on('data', c => {
+            body += c;
+            if (body.length > 1e6) { req.destroy(); }
+        });
+        req.on('end', () => {
+            try {
+                const { id } = JSON.parse(body || '{}');
+                const cleanId = String(id || '').trim();
+                if (!cleanId || cleanId.startsWith('.') || cleanId.includes('/') || cleanId.includes('\\') || cleanId.includes('..')) {
+                    res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+                    return res.end(JSON.stringify({ ok: false, error: 'Недопустимый ID в корзине' }));
+                }
+                const target = path.join(TRASH_DIR, cleanId);
+                if (path.dirname(target) !== TRASH_DIR || !fs.existsSync(target)) {
+                    res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+                    return res.end(JSON.stringify({ ok: false, error: 'Папка в корзине не найдена' }));
+                }
+                fs.rmSync(target, { recursive: true, force: true });
+                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+                res.end(JSON.stringify({ ok: true, purged: cleanId }));
+            } catch (e) {
+                res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+                res.end(JSON.stringify({ ok: false, error: e.message }));
             }
         });
         return;

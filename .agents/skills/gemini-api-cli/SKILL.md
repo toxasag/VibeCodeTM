@@ -25,6 +25,7 @@ description: >-
 5. Никогда не логируй, не печатай и не коммить `GEMINI_API_KEY`.
 
 > Помни: экспортированный `GEMINI_API_KEY` в окружении всегда перекрывает пул и `config.yaml`. Проверяй источник через `gemini-api whoami`.
+> Если в пуле загружены Free Tier ключи (где на `gemini-4-neon` стоит лимит `0`), для `generate` и `analyze` явно передавай `-m gemini-3-flash-preview` или `-m gemini-3.5-flash-lite`.
 
 ## 2. Изоляция файлов (правила VibeCodeTM)
 

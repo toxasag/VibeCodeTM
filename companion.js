@@ -3981,6 +3981,7 @@ ${desc}
                             }
                             item.lastError = msg.slice(0, 220);
                             if (r.status === 429) item.cooldownUntil = now + 120;
+                            else if (r.status === 401 || r.status === 403) item.cooldownUntil = now + 3600;
                             results.push({ id: item.id, valid: false, status: r.status, error: item.lastError });
                         }
                     } catch (err) {

@@ -22,12 +22,18 @@ QUOTA_PATTERNS = (
     "rate limit",
     "too many requests",
 )
+BILLING_PATTERNS = (
+    "402",
+    "payment_required",
+    "prepayment credits",
+)
 AUTH_PATTERNS = (
     "api_key_invalid",
     "api key not valid",
     "permission_denied",
     "unauthenticated",
     "invalid api key",
+    "deleted or disabled",
     "401",
     "403",
 )
@@ -97,11 +103,15 @@ def build_candidates(pool, now):
 
     ready = [(idx, item) for idx, item in ordered if float(item.get("cooldownUntil") or 0) <= now]
     if ready:
-        return ready[:5]
+        return ready[:20]
 
     # All enabled keys are cooling down; try the ones closest to recovery.
     cooling = sorted(ordered, key=lambda pair: float(pair[1].get("cooldownUntil") or 0))
     return cooling[:2]
+
+
+def wants_stdin(args):
+    return any(a == "--stdin" or a == "@-" or a.endswith("=@-") or a == "--body=-" for a in args)
 
 
 def short_error(stderr_bytes, stdout_bytes):
@@ -109,6 +119,9 @@ def short_error(stderr_bytes, stdout_bytes):
     if not raw:
         return "Unknown error"
     lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+    for ln in lines:
+        if ln.startswith("Error (") or ln.startswith("HTTP status:"):
+            return ln[:220]
     msg = lines[-1] if lines else raw
     return msg[:220]
 
@@ -171,7 +184,7 @@ def main():
         os.execve(REAL_BIN, [REAL_BIN] + args, env)
 
     stdin_bytes = None
-    if not sys.stdin.isatty():
+    if wants_stdin(args) and not sys.stdin.isatty():
         stdin_bytes = sys.stdin.buffer.read()
 
     last_res = None
@@ -179,13 +192,16 @@ def main():
         env = os.environ.copy()
         env["GEMINI_API_KEY"] = str(cand["key"]).strip()
         env["GEMINI_NO_KEYRING"] = "1"
-        res = subprocess.run(
-            [REAL_BIN] + args,
+        run_kwargs = dict(
             env=env,
-            input=stdin_bytes,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
+        if stdin_bytes is not None:
+            run_kwargs["input"] = stdin_bytes
+        else:
+            run_kwargs["stdin"] = subprocess.DEVNULL
+        res = subprocess.run([REAL_BIN] + args, **run_kwargs)
         last_res = res
 
         if res.returncode == 0:
@@ -199,19 +215,27 @@ def main():
             sys.exit(0)
 
         combined = (res.stderr + b"\n" + res.stdout).decode("utf-8", "ignore").lower()
+        is_billing = any(p in combined for p in BILLING_PATTERNS)
         is_quota = any(p in combined for p in QUOTA_PATTERNS)
         is_auth = res.returncode == 3 or any(p in combined for p in AUTH_PATTERNS)
 
-        if is_quota:
+        if is_billing:
             update_pool_entry(
                 POOL_FILE, LOCK_FILE, idx, ok=False, strategy=strategy,
-                err_msg=short_error(res.stderr, res.stdout), cooldown_sec=120
+                err_msg=short_error(res.stderr, res.stdout), cooldown_sec=1800
+            )
+            continue
+        if is_quota:
+            cd = 15 if "limit: 0" in combined else 120
+            update_pool_entry(
+                POOL_FILE, LOCK_FILE, idx, ok=False, strategy=strategy,
+                err_msg=short_error(res.stderr, res.stdout), cooldown_sec=cd
             )
             continue
         if is_auth:
             update_pool_entry(
                 POOL_FILE, LOCK_FILE, idx, ok=False, strategy=strategy,
-                err_msg=short_error(res.stderr, res.stdout), cooldown_sec=600
+                err_msg=short_error(res.stderr, res.stdout), cooldown_sec=3600
             )
             continue
 

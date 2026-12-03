@@ -426,8 +426,9 @@ fi
 if [ -d "$SRC_DIR/.agents/skills" ]; then
   GLOBAL_SKILLS="/home/vibecodetm/.gemini/config/skills"
   mkdir -p "$GLOBAL_SKILLS"
-  cp -an "$SRC_DIR/.agents/skills/." "$GLOBAL_SKILLS/" 2>/dev/null || true
+  cp -a "$SRC_DIR/.agents/skills/." "$GLOBAL_SKILLS/" 2>/dev/null || true
   for target in "/home/vibecodetm/.local/share/vibecodetm/skills" "/home/vibecodetm/.claude/skills" "/home/vibecodetm/.agents/skills" "/home/vibecodetm/.config/opencode/skills"; do
+    [ -L "$target" ] && continue
     mkdir -p "$target"
     for s in "$GLOBAL_SKILLS"/*; do
       [ -d "$s" ] || continue
@@ -437,6 +438,7 @@ if [ -d "$SRC_DIR/.agents/skills" ]; then
     chown -hR vibecodetm:vibecodetm "$target" 2>/dev/null || true
   done
   chown -R vibecodetm:vibecodetm "$GLOBAL_SKILLS" 2>/dev/null || true
+  rm -f "$DATA_DIR/skills_index.json"
 fi
 if [ -d "$SRC_DIR/static" ]; then
   mkdir -p "$APP_DIR/static/assets"
@@ -452,6 +454,10 @@ fi
 if [ -f "$SRC_DIR/agy" ] && [ -d "$ENGINES_BIN" ]; then
   cp -f "$SRC_DIR/agy" "$ENGINES_BIN/agy"
   chmod +x "$ENGINES_BIN/agy"
+fi
+if [ -f "$APP_DIR/scripts/install-gemini-api.sh" ] && [ -d "$ENGINES_BIN" ]; then
+  VTM_ENGINES_DIR="$ENGINES_BIN" bash "$APP_DIR/scripts/install-gemini-api.sh" || true
+  chown vibecodetm:vibecodetm "$ENGINES_BIN/gemini-api" 2>/dev/null || true
 fi
 
 # Update npm deps only when lockfile changed

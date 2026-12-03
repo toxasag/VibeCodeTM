@@ -149,7 +149,11 @@ if [ -f "$APP_DIR/agy" ]; then
   cp -f "$APP_DIR/agy" "$ENGINES_DIR/agy"
   chmod +x "$ENGINES_DIR/agy"
 fi
-for cli_name in agy claude codex grok playwright-mcp; do
+if [ -f "$APP_DIR/scripts/install-gemini-api.sh" ]; then
+  echo "-> Проверяю и устанавливаю gemini-api CLI (v0.5.1)..."
+  VTM_ENGINES_DIR="$ENGINES_DIR" bash "$APP_DIR/scripts/install-gemini-api.sh" || echo "WARN: не удалось установить gemini-api"
+fi
+for cli_name in agy claude codex grok playwright-mcp gemini-api; do
   [ -e "$ENGINES_DIR/$cli_name" ] && ln -sfn "$ENGINES_DIR/$cli_name" "/usr/local/bin/$cli_name"
 done
 [ -x /opt/citrolabs/ego-lite/ego ] && ln -sfn /opt/citrolabs/ego-lite/ego /usr/local/bin/ego
@@ -166,6 +170,10 @@ mkdir -p /home/vibecodetm/.gemini/config/skills
 if [ -f "$APP_DIR/default-skills.tar.gz" ]; then
   echo "-> Распаковываю базовые скиллы в /home/vibecodetm/.gemini/config/skills..."
   tar -xzf "$APP_DIR/default-skills.tar.gz" -C /home/vibecodetm/.gemini/config/skills --skip-old-files 2>/dev/null || true
+  rm -f "$DATA_DIR/skills_index.json"
+fi
+if [ -d "$APP_DIR/.agents/skills" ]; then
+  cp -a "$APP_DIR/.agents/skills/." /home/vibecodetm/.gemini/config/skills/ 2>/dev/null || true
   rm -f "$DATA_DIR/skills_index.json"
 fi
 ln -sfn /home/vibecodetm/.gemini/config/skills /home/vibecodetm/.claude/skills

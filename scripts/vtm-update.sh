@@ -457,7 +457,7 @@ if [ -f "$SRC_DIR/agy" ] && [ -d "$ENGINES_BIN" ]; then
 fi
 if [ -f "$APP_DIR/scripts/install-gemini-api.sh" ] && [ -d "$ENGINES_BIN" ]; then
   VTM_ENGINES_DIR="$ENGINES_BIN" bash "$APP_DIR/scripts/install-gemini-api.sh" || true
-  chown vibecodetm:vibecodetm "$ENGINES_BIN/gemini-api" 2>/dev/null || true
+  chown vibecodetm:vibecodetm "$ENGINES_BIN/gemini-api" "$ENGINES_BIN/gemini-api.bin" 2>/dev/null || true
 fi
 
 # Update npm deps only when lockfile changed

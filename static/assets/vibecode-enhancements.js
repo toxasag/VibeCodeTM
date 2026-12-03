@@ -2329,6 +2329,432 @@
   initInspectorOverlayAndBridge();
 
   // =========================================================================
+  // SETTINGS -> CONNECTION -> GEMINI API KEY POOL
+  // =========================================================================
+  function injectSettingsGeminiPoolTab() {
+    if (!document.getElementById("vtm-gemini-pool-styles")) {
+      const st = document.createElement("style");
+      st.id = "vtm-gemini-pool-styles";
+      st.textContent = `
+        #vtm-settings-gemini-tab-btn.vtm-active {
+          background: rgba(16, 185, 129, 0.14) !important;
+          color: #10b981 !important;
+          border: 1px solid rgba(16, 185, 129, 0.35) !important;
+          font-weight: 600 !important;
+        }
+        #vtm-settings-gemini-panel {
+          padding: 4px 2px 32px;
+          color: inherit;
+          max-width: 100%;
+          box-sizing: border-box;
+        }
+        .vtm-gpool-box {
+          padding: 12px 14px;
+          border-radius: 10px;
+          border: 1px solid rgba(128, 128, 128, 0.22);
+          background: rgba(128, 128, 128, 0.05);
+          margin-bottom: 12px;
+        }
+        .vtm-gpool-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          height: 30px;
+          padding: 0 11px;
+          border-radius: 7px;
+          font-size: 12px;
+          font-weight: 500;
+          border: 1px solid rgba(128, 128, 128, 0.28);
+          background: rgba(128, 128, 128, 0.08);
+          color: inherit;
+          cursor: pointer;
+          white-space: nowrap;
+        }
+        .vtm-gpool-btn:hover { background: rgba(128, 128, 128, 0.16); }
+        .vtm-gpool-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+        .vtm-gpool-btn-primary {
+          border-color: rgba(16, 185, 129, 0.45);
+          color: #10b981;
+          background: rgba(16, 185, 129, 0.12);
+          font-weight: 600;
+        }
+        .vtm-gpool-btn-primary:hover { background: rgba(16, 185, 129, 0.22); }
+        .vtm-gpool-btn-danger {
+          border-color: rgba(239, 68, 68, 0.45);
+          color: #ef4444;
+          background: rgba(239, 68, 68, 0.08);
+        }
+        .vtm-gpool-btn-danger:hover { background: rgba(239, 68, 68, 0.16); }
+        .vtm-gpool-input, .vtm-gpool-select {
+          width: 100%;
+          box-sizing: border-box;
+          border-radius: 8px;
+          border: 1px solid rgba(128, 128, 128, 0.28);
+          background: rgba(0, 0, 0, 0.18);
+          color: inherit;
+          padding: 8px 10px;
+          font-size: 12px;
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+        .vtm-gpool-card {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 10px;
+          padding: 10px 12px;
+          border-radius: 9px;
+          border: 1px solid rgba(128, 128, 128, 0.22);
+          background: rgba(128, 128, 128, 0.04);
+          margin-bottom: 8px;
+        }
+        .vtm-gpool-badge {
+          display: inline-flex;
+          align-items: center;
+          padding: 1px 7px;
+          border-radius: 999px;
+          font-size: 11px;
+          font-weight: 600;
+          border: 1px solid rgba(128, 128, 128, 0.3);
+        }
+        .vtm-gpool-badge--ok { color: #10b981; border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.08); }
+        .vtm-gpool-badge--warn { color: #f59e0b; border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.08); }
+        .vtm-gpool-badge--off { opacity: 0.65; }
+      `;
+      document.head.appendChild(st);
+    }
+
+    const allBtns = Array.from(document.querySelectorAll("aside button, nav button, .max-w-5xl button, main button"));
+    const anchorBtn = allBtns.find(b => {
+      if (b.id === "vtm-settings-gemini-tab-btn" || b.id === "vtm-settings-projects-tab-btn") return false;
+      const t = (b.textContent || "").trim();
+      return t === "Интеграции" || t === "Integrations";
+    }) || allBtns.find(b => {
+      if (b.id === "vtm-settings-gemini-tab-btn" || b.id === "vtm-settings-projects-tab-btn") return false;
+      return (b.textContent || "").trim() === "GitHub";
+    });
+    if (!anchorBtn || !anchorBtn.parentElement) return;
+
+    const navContainer = anchorBtn.parentElement;
+    let sidebarRoot = navContainer;
+    let contentPane = null;
+    for (let i = 0; i < 6 && sidebarRoot && sidebarRoot.parentElement; i++) {
+      const parent = sidebarRoot.parentElement;
+      const children = Array.from(parent.children).filter(
+        el => el.nodeType === 1 && el.tagName !== "STYLE" &&
+              el.id !== "vtm-settings-projects-panel" && el.id !== "vtm-settings-gemini-panel"
+      );
+      if (children.length >= 2) {
+        const other = children.find(el => el !== sidebarRoot && el.getBoundingClientRect().width > 240);
+        if (other) {
+          contentPane = other;
+          break;
+        }
+      }
+      sidebarRoot = parent;
+    }
+    if (!contentPane) return;
+
+    const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+    const fmtAgo = (sec) => {
+      if (!sec) return "не использовался";
+      const diff = Math.max(0, Math.floor(Date.now() / 1000) - Number(sec));
+      if (diff < 60) return `${diff}с назад`;
+      if (diff < 3600) return `${Math.floor(diff / 60)}м назад`;
+      return new Date(Number(sec) * 1000).toLocaleString("ru-RU", { day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit" });
+    };
+
+    async function apiCall(url, payload) {
+      const res = await fetch(url, {
+        method: payload ? "POST" : "GET",
+        headers: payload ? { "Content-Type": "application/json" } : undefined,
+        body: payload ? JSON.stringify(payload) : undefined
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      return data;
+    }
+
+    async function renderGeminiPoolPanel(panel) {
+      if (!panel) return;
+      if (!panel.dataset.loadedOnce) {
+        panel.innerHTML = `<div style="font-size:13px;opacity:0.7;padding:12px 0;">Загрузка пула ключей GEMINI_API_KEY...</div>`;
+      }
+
+      try {
+        const data = await apiCall("/api/config/gemini-keys");
+        panel.dataset.loadedOnce = "1";
+
+        const binBadge = data.binaryInstalled
+          ? `<span class="vtm-gpool-badge vtm-gpool-badge--ok">gemini-api ${esc(data.binaryVersion || "v0.5.1")}</span>`
+          : `<span class="vtm-gpool-badge vtm-gpool-badge--warn">CLI не установлен</span>`;
+
+        const envWarning = data.hasEnvOverride ? `
+          <div class="vtm-gpool-box" style="border-color:rgba(245,158,11,0.45);background:rgba(245,158,11,0.08);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+            <div style="font-size:12px;line-height:1.45;">
+              ⚠️ В <code>/etc/vibecodetm-server.env</code> задан одиночный <code>GEMINI_API_KEY</code> — он перекрывает ротацию пула.
+            </div>
+            <button type="button" class="vtm-gpool-btn vtm-gpool-btn-danger" data-action="clear-env">Убрать из env</button>
+          </div>` : "";
+
+        const keysHtml = (data.keys && data.keys.length > 0)
+          ? data.keys.map((k, idx) => {
+              let badge = `<span class="vtm-gpool-badge vtm-gpool-badge--ok">Активен</span>`;
+              if (!k.enabled) {
+                badge = `<span class="vtm-gpool-badge vtm-gpool-badge--off">Отключён</span>`;
+              } else if (k.cooldownLeftSec > 0) {
+                badge = `<span class="vtm-gpool-badge vtm-gpool-badge--warn">Cooldown ${k.cooldownLeftSec}с</span>`;
+              }
+              const isNext = data.strategy === "round_robin" && (idx === (data.activeIndex % data.keys.length));
+              return `
+                <div class="vtm-gpool-card">
+                  <div style="min-width:200px;flex:1;">
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <strong style="font-size:13px;">${esc(k.label)}</strong>
+                      <code style="font-size:11px;opacity:0.8;">${esc(k.maskedKey)}</code>
+                      ${badge}
+                      ${isNext && k.enabled ? `<span class="vtm-gpool-badge" style="color:#38bdf8;border-color:rgba(56,189,248,0.4);">Следующий</span>` : ""}
+                    </div>
+                    <div style="font-size:11px;opacity:0.68;margin-top:4px;display:flex;gap:10px;flex-wrap:wrap;">
+                      <span>OK: ${Number(k.successCount || 0)}</span>
+                      <span>Ошибок: ${Number(k.errorCount || 0)}</span>
+                      <span>Исп.: ${esc(fmtAgo(k.lastUsedAt))}</span>
+                    </div>
+                    ${k.lastError ? `<div style="font-size:11px;color:#f87171;margin-top:4px;word-break:break-word;">${esc(k.lastError)}</div>` : ""}
+                  </div>
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="vtm-gpool-btn" data-act="test" data-id="${esc(k.id)}">Проверить</button>
+                    <button type="button" class="vtm-gpool-btn" data-act="rename" data-id="${esc(k.id)}" data-label="${esc(k.label)}">Имя</button>
+                    <button type="button" class="vtm-gpool-btn" data-act="toggle" data-id="${esc(k.id)}" data-enabled="${k.enabled ? "1" : "0"}">${k.enabled ? "Выкл" : "Вкл"}</button>
+                    ${k.cooldownLeftSec > 0 ? `<button type="button" class="vtm-gpool-btn" data-act="reset" data-id="${esc(k.id)}">Сброс</button>` : ""}
+                    <button type="button" class="vtm-gpool-btn vtm-gpool-btn-danger" data-act="delete" data-id="${esc(k.id)}" data-label="${esc(k.label)}">Удалить</button>
+                  </div>
+                </div>`;
+            }).join("")
+          : `<div style="font-size:13px;opacity:0.68;padding:8px 0;">Ключей в пуле пока нет. Добавьте хотя бы один ключ Google AI Studio ниже — <code>gemini-api</code> начнёт использовать его сразу.</div>`;
+
+        panel.innerHTML = `
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h2 style="font-size:18px;font-weight:600;margin:0;">Пул ключей GEMINI_API_KEY</h2>
+                ${binBadge}
+              </div>
+              <p style="font-size:12px;opacity:0.72;margin:4px 0 0;">
+                Автоматическая ротация ключей при 429/квотах для <code>gemini-api</code> (медиа, TTS, транскрибация, PDF, Deep Research).
+                Активно: <b>${Number(data.activeCount || 0)}</b> из <b>${Number(data.totalCount || 0)}</b>.
+              </p>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="vtm-gpool-btn" data-action="test-all" ${data.totalCount ? "" : "disabled"}>Проверить все</button>
+              <button type="button" class="vtm-gpool-btn" data-action="refresh">Обновить</button>
+            </div>
+          </div>
+
+          ${envWarning}
+
+          <div class="vtm-gpool-box">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+              <div>
+                <div style="font-size:13px;font-weight:600;">Стратегия ротации</div>
+                <div style="font-size:11px;opacity:0.68;margin-top:2px;">
+                  <b>Round-Robin</b> распределяет нагрузку по очереди; <b>Failover</b> держит основной ключ до ошибки 429/авторизации.
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <select id="vtm-gpool-strategy" class="vtm-gpool-select" style="width:auto;min-width:190px;height:30px;padding:0 10px;">
+                  <option value="round_robin" ${data.strategy === "round_robin" ? "selected" : ""}>Round-Robin (по очереди)</option>
+                  <option value="failover" ${data.strategy === "failover" ? "selected" : ""}>Failover (до 429 / ошибки)</option>
+                </select>
+                <button type="button" class="vtm-gpool-btn" data-action="reset-all">Сбросить cooldown</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="vtm-gpool-box">
+            <div style="font-size:13px;font-weight:600;margin-bottom:6px;">Добавить ключи в пул</div>
+            <textarea id="vtm-gpool-keys-input" class="vtm-gpool-input" rows="3" placeholder="Вставьте один или несколько ключей (по одному на строку):&#10;AIzaSy...&#10;Проект 1: AIzaSy...&#10;GEMINI_API_KEY=AIzaSy..."></textarea>
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:8px;">
+              <span style="font-size:11px;opacity:0.68;">Ключи сохраняются в <code>~/.config/gemini-api/keys_pool.json</code> (права 600) и действуют сразу без перезапуска сессий.</span>
+              <button type="button" class="vtm-gpool-btn vtm-gpool-btn-primary" data-action="add-keys">+ Добавить в пул</button>
+            </div>
+          </div>
+
+          <div id="vtm-gpool-status" style="font-size:12px;margin-bottom:8px;min-height:16px;"></div>
+
+          <div>
+            <div style="font-size:12px;font-weight:600;text-transform:uppercase;opacity:0.65;margin-bottom:8px;">Список ключей (${Number(data.totalCount || 0)})</div>
+            ${keysHtml}
+          </div>
+        `;
+
+        const statusEl = panel.querySelector("#vtm-gpool-status");
+        const setMsg = (msg, isErr = false) => {
+          if (statusEl) statusEl.innerHTML = `<span style="color:${isErr ? "#f87171" : "#10b981"};">${esc(msg)}</span>`;
+        };
+
+        panel.querySelector("[data-action=refresh]")?.addEventListener("click", () => renderGeminiPoolPanel(panel));
+
+        panel.querySelector("#vtm-gpool-strategy")?.addEventListener("change", async (e) => {
+          try {
+            await apiCall("/api/config/gemini-keys", { action: "set_strategy", strategy: e.target.value });
+            showToast("Стратегия ротации обновлена");
+            await renderGeminiPoolPanel(panel);
+          } catch (err) {
+            setMsg(err.message, true);
+          }
+        });
+
+        panel.querySelector("[data-action=reset-all]")?.addEventListener("click", async () => {
+          try {
+            await apiCall("/api/config/gemini-keys", { action: "reset_cooldown", all: true });
+            showToast("Cooldown сброшен для всех ключей");
+            await renderGeminiPoolPanel(panel);
+          } catch (err) {
+            setMsg(err.message, true);
+          }
+        });
+
+        panel.querySelector("[data-action=clear-env]")?.addEventListener("click", async () => {
+          try {
+            await apiCall("/api/config/gemini-keys", { action: "clear_env_override" });
+            showToast("Одиночный GEMINI_API_KEY удалён из env");
+            await renderGeminiPoolPanel(panel);
+          } catch (err) {
+            setMsg(err.message, true);
+          }
+        });
+
+        panel.querySelector("[data-action=add-keys]")?.addEventListener("click", async () => {
+          const ta = panel.querySelector("#vtm-gpool-keys-input");
+          const rawKeys = ta ? ta.value.trim() : "";
+          if (!rawKeys) {
+            setMsg("Вставьте хотя бы один ключ GEMINI_API_KEY", true);
+            return;
+          }
+          try {
+            const res = await apiCall("/api/config/gemini-keys", { action: "add", rawKeys });
+            showToast(`Добавлено: ${res.added}${res.skipped ? `, пропущено дублей: ${res.skipped}` : ""}`);
+            await renderGeminiPoolPanel(panel);
+          } catch (err) {
+            setMsg(err.message, true);
+          }
+        });
+
+        panel.querySelector("[data-action=test-all]")?.addEventListener("click", async (ev) => {
+          const btn = ev.currentTarget;
+          btn.disabled = true;
+          btn.textContent = "Проверка...";
+          try {
+            const res = await apiCall("/api/config/gemini-keys/test", { all: true });
+            const okCnt = (res.results || []).filter(r => r.valid).length;
+            showToast(`Проверено: ${okCnt}/${(res.results || []).length} рабочих`);
+            await renderGeminiPoolPanel(panel);
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = "Проверить все";
+            setMsg(err.message, true);
+          }
+        });
+
+        panel.querySelectorAll("[data-act]").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const act = btn.dataset.act;
+            const id = btn.dataset.id;
+            try {
+              if (act === "test") {
+                btn.disabled = true;
+                btn.textContent = "...";
+                const res = await apiCall("/api/config/gemini-keys/test", { id });
+                const r0 = (res.results || [])[0];
+                if (r0 && r0.valid) showToast("Ключ работает" + (r0.sampleModel ? ` (${r0.sampleModel})` : ""));
+                else showToast((r0 && r0.error) || "Ключ не прошёл проверку", "error");
+                await renderGeminiPoolPanel(panel);
+              } else if (act === "toggle") {
+                await apiCall("/api/config/gemini-keys", { action: "toggle", id, enabled: btn.dataset.enabled !== "1" });
+                await renderGeminiPoolPanel(panel);
+              } else if (act === "reset") {
+                await apiCall("/api/config/gemini-keys", { action: "reset_cooldown", id });
+                await renderGeminiPoolPanel(panel);
+              } else if (act === "rename") {
+                const nextLabel = window.prompt("Новое название ключа:", btn.dataset.label || "");
+                if (nextLabel && nextLabel.trim()) {
+                  await apiCall("/api/config/gemini-keys", { action: "rename", id, label: nextLabel.trim() });
+                  await renderGeminiPoolPanel(panel);
+                }
+              } else if (act === "delete") {
+                if (window.confirm(`Удалить ключ «${btn.dataset.label || id}» из пула?`)) {
+                  await apiCall("/api/config/gemini-keys", { action: "delete", id });
+                  showToast("Ключ удалён");
+                  await renderGeminiPoolPanel(panel);
+                }
+              }
+            } catch (err) {
+              setMsg(err.message, true);
+            }
+          });
+        });
+      } catch (err) {
+        panel.innerHTML = `<div style="color:#ef4444;font-size:13px;">Не удалось загрузить пул ключей: ${esc(err.message)}</div>`;
+      }
+    }
+
+    let gemBtn = document.getElementById("vtm-settings-gemini-tab-btn");
+    if (!gemBtn) {
+      gemBtn = anchorBtn.cloneNode(true);
+      gemBtn.id = "vtm-settings-gemini-tab-btn";
+      gemBtn.textContent = "Gemini API";
+      gemBtn.className = (anchorBtn.className || "").replace(/bg-[^\s]+|text-emerald[^\s]+|border-emerald[^\s]+|font-semibold|vtm-active/g, "");
+      if (anchorBtn.nextSibling) {
+        navContainer.insertBefore(gemBtn, anchorBtn.nextSibling);
+      } else {
+        navContainer.appendChild(gemBtn);
+      }
+
+      gemBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+
+        const projBtn = document.getElementById("vtm-settings-projects-tab-btn");
+        if (projBtn) projBtn.classList.remove("vtm-active");
+        const projPanel = document.getElementById("vtm-settings-projects-panel");
+        if (projPanel) projPanel.style.display = "none";
+
+        gemBtn.classList.add("vtm-active");
+
+        let panel = document.getElementById("vtm-settings-gemini-panel");
+        if (!panel) {
+          panel = document.createElement("div");
+          panel.id = "vtm-settings-gemini-panel";
+          panel.className = contentPane.className || "";
+          contentPane.parentElement.insertBefore(panel, contentPane.nextSibling);
+        }
+        contentPane.style.display = "none";
+        panel.style.display = "";
+        renderGeminiPoolPanel(panel);
+      });
+
+      if (!sidebarRoot.dataset.vtmGeminiListener) {
+        sidebarRoot.dataset.vtmGeminiListener = "1";
+        sidebarRoot.addEventListener("click", (ev) => {
+          const btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+          if (!btn || btn.id === "vtm-settings-gemini-tab-btn") return;
+          const gBtn = document.getElementById("vtm-settings-gemini-tab-btn");
+          if (gBtn) gBtn.classList.remove("vtm-active");
+          const gPanel = document.getElementById("vtm-settings-gemini-panel");
+          if (gPanel) gPanel.style.display = "none";
+          if (btn.id !== "vtm-settings-projects-tab-btn" && contentPane) {
+            contentPane.style.display = "";
+          }
+        }, true);
+      }
+    }
+  }
+
+  // =========================================================================
   // EXPOSE ON WINDOW
   // =========================================================================
   window.openQueueEditModal = openQueueEditModal;
@@ -2351,6 +2777,7 @@
     try { hookNewSessionGitAndSubmit(); } catch(e) {}
     try { scrubGhostDom(); } catch(e) {}
     try { initCloudBrowserSync(); } catch(e) {}
+    try { injectSettingsGeminiPoolTab(); } catch(e) {}
   }
 
   function init() {

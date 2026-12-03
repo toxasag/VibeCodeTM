@@ -34,6 +34,136 @@ const SYS_UPDATER_STATUS_FILE = '/home/vibecodetm/.local/share/vibecodetm/update
 const SYS_UPDATER_TRIGGER_FILE = '/home/vibecodetm/.local/share/vibecodetm/update.trigger';
 const SYS_UPDATE_SCRIPT = '/opt/vibecodetm-server/scripts/vtm-update.sh';
 const SYS_UPDATER_PATH_UNIT = '/etc/systemd/system/vibecodetm-updater.path';
+const GEMINI_API_POOL_FILE = process.env.VTM_GEMINI_POOL_FILE || '/home/vibecodetm/.config/gemini-api/keys_pool.json';
+const GEMINI_API_BIN = '/opt/vibecodetm-engines/bin/gemini-api';
+const GEMINI_API_REAL_BIN = '/opt/vibecodetm-engines/bin/gemini-api.bin';
+
+function readGeminiPool() {
+    const fallback = { version: 1, strategy: 'round_robin', activeIndex: 0, keys: [] };
+    try {
+        if (!fs.existsSync(GEMINI_API_POOL_FILE)) return fallback;
+        const parsed = JSON.parse(fs.readFileSync(GEMINI_API_POOL_FILE, 'utf8'));
+        if (!parsed || typeof parsed !== 'object') return fallback;
+        return {
+            version: 1,
+            strategy: parsed.strategy === 'failover' ? 'failover' : 'round_robin',
+            activeIndex: Number.isFinite(Number(parsed.activeIndex)) ? Number(parsed.activeIndex) : 0,
+            keys: Array.isArray(parsed.keys) ? parsed.keys : []
+        };
+    } catch {
+        return fallback;
+    }
+}
+
+function writeGeminiPool(pool) {
+    const dir = path.dirname(GEMINI_API_POOL_FILE);
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const tmp = `${GEMINI_API_POOL_FILE}.tmp.${process.pid}.${Date.now()}`;
+    fs.writeFileSync(tmp, JSON.stringify(pool, null, 2) + '\n', { mode: 0o600 });
+    try { fs.chmodSync(tmp, 0o600); } catch {}
+    fs.renameSync(tmp, GEMINI_API_POOL_FILE);
+    try { fs.chmodSync(GEMINI_API_POOL_FILE, 0o600); } catch {}
+}
+
+function maskGeminiKey(raw) {
+    const s = String(raw || '').trim();
+    if (s.length <= 10) return '••••••••';
+    return `${s.slice(0, 6)}••••••${s.slice(-4)}`;
+}
+
+function parseGeminiKeyLines(rawText, defaultLabelPrefix = 'Ключ') {
+    const out = [];
+    const lines = String(rawText || '').split(/\r?\n/);
+    for (const line of lines) {
+        let trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) continue;
+        let label = '';
+        let key = trimmed;
+
+        const envMatch = trimmed.match(/^GEMINI_API_KEY\s*=\s*(.+)$/i);
+        if (envMatch) {
+            key = envMatch[1].trim().replace(/^["']|["']$/g, '');
+        } else if (trimmed.includes(':')) {
+            const idx = trimmed.indexOf(':');
+            const left = trimmed.slice(0, idx).trim();
+            const right = trimmed.slice(idx + 1).trim();
+            if (right.length >= 20 && !/\s/.test(right)) {
+                label = left;
+                key = right.replace(/^["']|["']$/g, '');
+            }
+        } else if (trimmed.includes('=')) {
+            const idx = trimmed.indexOf('=');
+            const left = trimmed.slice(0, idx).trim();
+            const right = trimmed.slice(idx + 1).trim();
+            if (right.length >= 20 && !/\s/.test(right)) {
+                label = left;
+                key = right.replace(/^["']|["']$/g, '');
+            }
+        }
+
+        if (!key || /[\r\n\0\s]/.test(key) || key.length < 20) continue;
+        out.push({ label, key });
+    }
+    return out;
+}
+
+function getGeminiEnvOverride() {
+    try {
+        if (!fs.existsSync(ENV_FILE)) return false;
+        const raw = fs.readFileSync(ENV_FILE, 'utf8');
+        const m = raw.match(/^GEMINI_API_KEY=(.*)$/m);
+        return Boolean(m && m[1].trim());
+    } catch {
+        return false;
+    }
+}
+
+function getGeminiBinaryInfo() {
+    const bin = fs.existsSync(GEMINI_API_REAL_BIN) ? GEMINI_API_REAL_BIN : GEMINI_API_BIN;
+    if (!fs.existsSync(bin)) return { installed: false, version: '' };
+    try {
+        const out = execFileSync(bin, ['version'], { encoding: 'utf8', timeout: 2000 });
+        const m = out.match(/gemini-api\s+([^\s\r\n]+)/i);
+        return { installed: true, version: m ? m[1] : out.split(/\r?\n/)[0].trim() };
+    } catch {
+        return { installed: true, version: '' };
+    }
+}
+
+function serializeGeminiPoolSummary(pool) {
+    const now = Math.floor(Date.now() / 1000);
+    const binInfo = getGeminiBinaryInfo();
+    const keys = (pool.keys || []).map((k, idx) => {
+        const cooldownUntil = Number(k.cooldownUntil || 0);
+        const cooldownLeftSec = cooldownUntil > now ? (cooldownUntil - now) : 0;
+        return {
+            id: k.id,
+            index: idx,
+            label: k.label || `Ключ #${idx + 1}`,
+            maskedKey: maskGeminiKey(k.key),
+            enabled: k.enabled !== false,
+            cooldownUntil,
+            cooldownLeftSec,
+            successCount: Number(k.successCount || 0),
+            errorCount: Number(k.errorCount || 0),
+            lastUsedAt: Number(k.lastUsedAt || 0),
+            lastError: k.lastError || '',
+            createdAt: Number(k.createdAt || 0)
+        };
+    });
+    const activeCount = keys.filter(k => k.enabled && k.cooldownLeftSec === 0).length;
+    return {
+        ok: true,
+        strategy: pool.strategy || 'round_robin',
+        activeIndex: Number(pool.activeIndex || 0),
+        binaryInstalled: binInfo.installed,
+        binaryVersion: binInfo.version,
+        hasEnvOverride: getGeminiEnvOverride(),
+        totalCount: keys.length,
+        activeCount,
+        keys
+    };
+}
 
 function getLocalSystemVersion() {
     for (const vf of [SYS_VERSION_FILE, path.join(__dirname, 'VERSION')]) {
@@ -3657,6 +3787,210 @@ ${desc}
 
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ ok: true, models: modelsList }));
+            } catch (e) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: false, error: e.message }));
+            }
+        });
+        return;
+    }
+
+    // 5.2 GEMINI_API_KEY Pool Management (Settings -> Connection -> Gemini API)
+    if (url.pathname === '/api/config/gemini-keys' && req.method === 'GET') {
+        try {
+            const pool = readGeminiPool();
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify(serializeGeminiPoolSummary(pool)));
+        } catch (e) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: false, error: e.message }));
+        }
+        return;
+    }
+
+    if (url.pathname === '/api/config/gemini-keys' && req.method === 'POST') {
+        let body = '';
+        req.on('data', c => body += c);
+        req.on('end', () => {
+            try {
+                const payload = JSON.parse(body || '{}');
+                const action = String(payload.action || '').trim();
+                const pool = readGeminiPool();
+
+                if (action === 'add') {
+                    let entries = [];
+                    if (typeof payload.rawKeys === 'string') {
+                        entries = parseGeminiKeyLines(payload.rawKeys);
+                    } else if (Array.isArray(payload.keys)) {
+                        entries = payload.keys
+                            .map(x => ({
+                                label: String((x && x.label) || '').trim(),
+                                key: String((x && x.key) || '').trim()
+                            }))
+                            .filter(x => x.key.length >= 20 && !/[\r\n\0\s]/.test(x.key));
+                    }
+                    if (entries.length === 0) {
+                        res.writeHead(400, { 'Content-Type': 'application/json' });
+                        return res.end(JSON.stringify({ ok: false, error: 'Не найдено ни одного валидного ключа GEMINI_API_KEY.' }));
+                    }
+
+                    const existingSet = new Set(pool.keys.map(k => k.key));
+                    let added = 0;
+                    let skipped = 0;
+                    const now = Math.floor(Date.now() / 1000);
+                    for (const item of entries) {
+                        if (existingSet.has(item.key)) {
+                            skipped++;
+                            continue;
+                        }
+                        existingSet.add(item.key);
+                        const num = pool.keys.length + 1;
+                        pool.keys.push({
+                            id: crypto.randomBytes(6).toString('hex'),
+                            label: item.label || `Ключ #${num}`,
+                            key: item.key,
+                            enabled: true,
+                            cooldownUntil: 0,
+                            successCount: 0,
+                            errorCount: 0,
+                            lastUsedAt: 0,
+                            lastError: '',
+                            createdAt: now
+                        });
+                        added++;
+                    }
+                    writeGeminiPool(pool);
+                    res.writeHead(200, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ ...serializeGeminiPoolSummary(pool), added, skipped }));
+                }
+
+                if (action === 'toggle') {
+                    const target = pool.keys.find(k => k.id === payload.id);
+                    if (!target) {
+                        res.writeHead(404, { 'Content-Type': 'application/json' });
+                        return res.end(JSON.stringify({ ok: false, error: 'Ключ не найден' }));
+                    }
+                    target.enabled = Boolean(payload.enabled);
+                    writeGeminiPool(pool);
+                    res.writeHead(200, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify(serializeGeminiPoolSummary(pool)));
+                }
+
+                if (action === 'rename') {
+                    const target = pool.keys.find(k => k.id === payload.id);
+                    if (!target) {
+                        res.writeHead(404, { 'Content-Type': 'application/json' });
+                        return res.end(JSON.stringify({ ok: false, error: 'Ключ не найден' }));
+                    }
+                    const lbl = String(payload.label || '').trim().slice(0, 64);
+                    if (lbl) target.label = lbl;
+                    writeGeminiPool(pool);
+                    res.writeHead(200, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify(serializeGeminiPoolSummary(pool)));
+                }
+
+                if (action === 'delete') {
+                    const before = pool.keys.length;
+                    pool.keys = pool.keys.filter(k => k.id !== payload.id);
+                    if (pool.keys.length === before) {
+                        res.writeHead(404, { 'Content-Type': 'application/json' });
+                        return res.end(JSON.stringify({ ok: false, error: 'Ключ не найден' }));
+                    }
+                    if (pool.activeIndex >= pool.keys.length) pool.activeIndex = 0;
+                    writeGeminiPool(pool);
+                    res.writeHead(200, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify(serializeGeminiPoolSummary(pool)));
+                }
+
+                if (action === 'reset_cooldown') {
+                    for (const k of pool.keys) {
+                        if (payload.all || k.id === payload.id) {
+                            k.cooldownUntil = 0;
+                            k.lastError = '';
+                        }
+                    }
+                    writeGeminiPool(pool);
+                    res.writeHead(200, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify(serializeGeminiPoolSummary(pool)));
+                }
+
+                if (action === 'set_strategy') {
+                    pool.strategy = payload.strategy === 'failover' ? 'failover' : 'round_robin';
+                    writeGeminiPool(pool);
+                    res.writeHead(200, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify(serializeGeminiPoolSummary(pool)));
+                }
+
+                if (action === 'clear_env_override') {
+                    if (fs.existsSync(ENV_FILE)) {
+                        const lines = fs.readFileSync(ENV_FILE, 'utf8')
+                            .split(/\r?\n/)
+                            .filter(ln => !/^GEMINI_API_KEY=/.test(ln));
+                        fs.writeFileSync(ENV_FILE, lines.join('\n').trim() + '\n', 'utf8');
+                    }
+                    res.writeHead(200, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify(serializeGeminiPoolSummary(pool)));
+                }
+
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: false, error: 'Неизвестное действие: ' + action }));
+            } catch (e) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: false, error: e.message }));
+            }
+        });
+        return;
+    }
+
+    if (url.pathname === '/api/config/gemini-keys/test' && req.method === 'POST') {
+        let body = '';
+        req.on('data', c => body += c);
+        req.on('end', async () => {
+            try {
+                const payload = JSON.parse(body || '{}');
+                const pool = readGeminiPool();
+                const targets = payload.all
+                    ? pool.keys.filter(k => k.enabled !== false)
+                    : pool.keys.filter(k => k.id === payload.id);
+
+                if (targets.length === 0) {
+                    res.writeHead(404, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ ok: false, error: 'Нет ключей для проверки' }));
+                }
+
+                const now = Math.floor(Date.now() / 1000);
+                const results = [];
+                for (const item of targets) {
+                    const testUrl = `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=${encodeURIComponent(item.key)}`;
+                    try {
+                        const r = await fetch(testUrl, { signal: AbortSignal.timeout(10000) });
+                        if (r.ok) {
+                            const j = await r.json().catch(() => ({}));
+                            const sampleModel = Array.isArray(j.models) && j.models[0] ? (j.models[0].name || '') : '';
+                            item.cooldownUntil = 0;
+                            item.lastError = '';
+                            results.push({ id: item.id, valid: true, status: r.status, sampleModel });
+                        } else {
+                            const txt = await r.text().catch(() => '');
+                            let msg = `HTTP ${r.status}`;
+                            try {
+                                const ej = JSON.parse(txt);
+                                if (ej && ej.error && ej.error.message) msg = `HTTP ${r.status}: ${ej.error.message}`;
+                            } catch {
+                                if (txt) msg = `HTTP ${r.status}: ${txt.slice(0, 140)}`;
+                            }
+                            item.lastError = msg.slice(0, 220);
+                            if (r.status === 429) item.cooldownUntil = now + 120;
+                            results.push({ id: item.id, valid: false, status: r.status, error: item.lastError });
+                        }
+                    } catch (err) {
+                        item.lastError = err.message.slice(0, 220);
+                        results.push({ id: item.id, valid: false, status: 0, error: item.lastError });
+                    }
+                }
+                writeGeminiPool(pool);
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ...serializeGeminiPoolSummary(pool), results }));
             } catch (e) {
                 res.writeHead(500, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ ok: false, error: e.message }));

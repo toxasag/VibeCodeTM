@@ -342,7 +342,7 @@ fi
 
 # Verify syntax before touching production files
 write_status "running" "Проверка целостности и синтаксиса $TARGET_VER..." "$TARGET_VER"
-for f in companion.js skills_advisor_v2.js memory-db.js memory-mcp.js session-summarizer.js sync-project-memory.js; do
+for f in companion.js skills_advisor_v2.js memory-db.js memory-mcp.js session-summarizer.js sync-project-memory.js vtm-verify.js; do
   [ -f "$SRC_DIR/$f" ] && node -c "$SRC_DIR/$f"
 done
 [ -f "$SRC_DIR/static/assets/app-bundle-v200.js" ] && node -c "$SRC_DIR/static/assets/app-bundle-v200.js"
@@ -354,7 +354,7 @@ BKP_DIR="$BACKUP_ROOT/$TS"
 mkdir -p "$BKP_DIR/app"
 write_status "running" "Создаю резервную копию базы и кода ($TS)..." "$TARGET_VER"
 
-for item in VERSION companion.js skills_advisor_v2.js smart_polish.js memory-db.js memory-mcp.js session-summarizer.js sync-project-memory.js server-bundle.cjs package.json package-lock.json static drizzle scripts .agents; do
+for item in VERSION companion.js skills_advisor_v2.js smart_polish.js memory-db.js memory-mcp.js session-summarizer.js sync-project-memory.js vtm-verify.js server-bundle.cjs package.json package-lock.json static drizzle scripts .agents; do
   if [ -e "$APP_DIR/$item" ]; then
     cp -a "$APP_DIR/$item" "$BKP_DIR/app/"
   fi
@@ -408,11 +408,12 @@ if [ -f "$APP_DIR/static/index.html" ]; then
   EXISTING_TOKEN="$(grep -oE "var token = '[a-zA-Z0-9_-]+'" "$APP_DIR/static/index.html" | head -n 1 | sed -E "s/.*'([a-zA-Z0-9_-]+)'.*/\1/" || true)"
 fi
 
-for f in VERSION companion.js skills_advisor_v2.js smart_polish.js memory-db.js memory-mcp.js session-summarizer.js sync-project-memory.js package.json package-lock.json server-bundle.cjs; do
+for f in VERSION companion.js skills_advisor_v2.js smart_polish.js memory-db.js memory-mcp.js session-summarizer.js sync-project-memory.js vtm-verify.js package.json package-lock.json server-bundle.cjs; do
   if [ -f "$SRC_DIR/$f" ]; then
     cp -f "$SRC_DIR/$f" "$APP_DIR/$f"
   fi
 done
+[ -f "$APP_DIR/vtm-verify.js" ] && chmod +x "$APP_DIR/vtm-verify.js"
 
 if [ -d "$SRC_DIR/drizzle" ]; then
   rm -rf "$APP_DIR/drizzle"
@@ -458,6 +459,10 @@ fi
 if [ -f "$APP_DIR/scripts/install-gemini-api.sh" ] && [ -d "$ENGINES_BIN" ]; then
   VTM_ENGINES_DIR="$ENGINES_BIN" bash "$APP_DIR/scripts/install-gemini-api.sh" || true
   chown vibecodetm:vibecodetm "$ENGINES_BIN/gemini-api" "$ENGINES_BIN/gemini-api.bin" 2>/dev/null || true
+fi
+if [ -f "$APP_DIR/vtm-verify.js" ] && [ -d "$ENGINES_BIN" ]; then
+  ln -sfn "$APP_DIR/vtm-verify.js" "$ENGINES_BIN/vtm-verify"
+  [ -d /usr/local/bin ] && ln -sfn "$ENGINES_BIN/vtm-verify" /usr/local/bin/vtm-verify
 fi
 
 # Update npm deps only when lockfile changed

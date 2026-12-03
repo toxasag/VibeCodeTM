@@ -5,7 +5,16 @@ const fs = require("fs");
 const path = require("path");
 const readline = require("readline");
 const { execFileSync } = require("child_process");
-const { MEMORY_DB_FILE, openMemoryDb, buildFtsQuery } = require("./memory-db.js");
+const {
+  MEMORY_DB_FILE,
+  openMemoryDb,
+  buildFtsQuery,
+  makeNodeId,
+  upsertKgNode,
+  upsertKgEdge,
+  queryKnowledgeGraph
+} = require("./memory-db.js");
+const { verifyProjectChanges, formatVerifyReport } = require("./vtm-verify.js");
 
 const PROJECTS_ROOT = "/home/vibecodetm/projects";
 
@@ -456,6 +465,77 @@ function handleMemoryDetails(db, projectPath, args) {
   return out.join("\n");
 }
 
+function handleMemoryGraphQuery(db, projectPath, args) {
+  const query = String(args.query || "").trim();
+  const nodeType = String(args.node_type || "").trim();
+  const depth = Math.max(1, Math.min(2, Number(args.depth) || 2));
+  const limit = Math.max(1, Math.min(50, Number(args.limit) || 25));
+
+  const res = queryKnowledgeGraph(db, projectPath, { query, nodeType, depth, limit });
+  if (!res || res.empty) {
+    return `В Knowledge Graph проекта ${path.basename(projectPath)} ничего не найдено по запросу "${query}".`;
+  }
+
+  const nodeById = new Map(res.nodes.map(n => [n.node_id, n]));
+  const lines = [
+    `Knowledge Graph проекта ${path.basename(projectPath)} (стартовых узлов: ${res.seedCount}, узлов: ${res.nodes.length}, связей: ${res.edges.length}):`
+  ];
+
+  const byRel = new Map();
+  for (const e of res.edges) {
+    if (!byRel.has(e.relation)) byRel.set(e.relation, []);
+    byRel.get(e.relation).push(e);
+  }
+
+  const order = ["failed_with", "caused_by", "fixed_by", "affects_file", "verified_by", "defines_contract", "fixed_in", "touched_in", "imports", "relates_to"];
+  const rels = [...byRel.keys()].sort((a, b) => {
+    const ia = order.indexOf(a);
+    const ib = order.indexOf(b);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  });
+
+  for (const rel of rels) {
+    lines.push(`\n### Связи: ${rel}`);
+    for (const e of byRel.get(rel).slice(0, 15)) {
+      const src = nodeById.get(e.src_id);
+      const dst = nodeById.get(e.dst_id);
+      const srcLabel = src ? `[${src.node_type}] ${src.label}` : e.src_id;
+      const dstLabel = dst ? `[${dst.node_type}] ${dst.label}` : e.dst_id;
+      const tag = e.origin && e.origin !== "auto" ? ` (${e.origin})` : "";
+      const ev = e.evidence ? ` — ${e.evidence}` : "";
+      lines.push(`- ${srcLabel} -> ${dstLabel}${tag}${ev}`);
+    }
+  }
+
+  return lines.join("\n");
+}
+
+function handleMemoryGraphRecord(db, projectPath, args) {
+  const srcType = String(args.src_type || "error").trim().toLowerCase();
+  const srcLabel = String(args.src_label || "").trim();
+  const relation = String(args.relation || "relates_to").trim().toLowerCase();
+  const dstType = String(args.dst_type || "file").trim().toLowerCase();
+  const dstLabel = String(args.dst_label || "").trim();
+  const evidence = String(args.evidence || "").trim();
+
+  if (!srcLabel || !dstLabel) {
+    return "Ошибка: нужны непустые src_label и dst_label.";
+  }
+
+  const now = Date.now();
+  const srcId = makeNodeId(srcType, srcLabel);
+  const dstId = makeNodeId(dstType, dstLabel);
+
+  const tx = db.transaction(() => {
+    upsertKgNode(db, { projectPath, nodeId: srcId, nodeType: srcType, label: srcLabel, origin: "manual", weightDelta: 1, updatedAt: now });
+    upsertKgNode(db, { projectPath, nodeId: dstId, nodeType: dstType, label: dstLabel, origin: "manual", weightDelta: 1, updatedAt: now });
+    upsertKgEdge(db, { projectPath, srcId, relation, dstId, evidence, origin: "manual", weightDelta: 1, updatedAt: now });
+  });
+  tx();
+
+  return `Записано в Knowledge Graph (${path.basename(projectPath)}):\n- [${srcType}] ${srcLabel} --(${relation})--> [${dstType}] ${dstLabel}${evidence ? `\n- Обоснование: ${evidence}` : ""}`;
+}
+
 const TOOLS = [
   {
     name: "memory_search",
@@ -521,6 +601,64 @@ const TOOLS = [
         project_path: { type: "string", description: "Optional project or worktree path." }
       }
     }
+  },
+  {
+    name: "memory_graph_query",
+    description:
+      "Query the project's Knowledge Graph (kg_nodes / kg_edges) to inspect past errors, verified fixes, contracts, verification history, and file import dependencies (blast radius) before editing.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: {
+          type: "string",
+          description: "File path, module name, error keyword, or topic. Leave empty for top weighted nodes."
+        },
+        node_type: {
+          type: "string",
+          enum: ["file", "session", "fix", "error", "contract", "verify", "entity"],
+          description: "Optional filter by node type."
+        },
+        depth: { type: "number", description: "BFS hop depth (1 or 2, default 2)." },
+        limit: { type: "number", description: "Max edges returned (default 25, max 50)." },
+        project_path: { type: "string", description: "Optional project or worktree path." }
+      }
+    }
+  },
+  {
+    name: "memory_graph_record",
+    description:
+      "Record a verified knowledge link (e.g. error -> fixed_by -> fix, fix -> affects_file -> file, or contract) into the project's persistent Knowledge Graph so future sessions remember it.",
+    inputSchema: {
+      type: "object",
+      required: ["src_type", "src_label", "relation", "dst_type", "dst_label"],
+      properties: {
+        src_type: { type: "string", enum: ["file", "error", "fix", "contract", "entity", "session"] },
+        src_label: { type: "string", description: "Source node name (e.g. file relative path or error summary)." },
+        relation: {
+          type: "string",
+          enum: ["caused_by", "fixed_by", "affects_file", "defines_contract", "failed_with", "relates_to"]
+        },
+        dst_type: { type: "string", enum: ["file", "error", "fix", "contract", "entity", "session"] },
+        dst_label: { type: "string", description: "Target node name." },
+        evidence: { type: "string", description: "Short proof/command/commit note." },
+        project_path: { type: "string", description: "Optional project or worktree path." }
+      }
+    }
+  },
+  {
+    name: "verify_changes",
+    description:
+      "Run two-stage automated verification (vtm-verify) on uncommitted/staged changes: Stage 1 deterministic syntax/secret/conflict/test-weakening checks + Knowledge Graph blast-radius; Stage 2 Agentic Eval review via gemini-api; records verdict in Knowledge Graph.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        cwd: { type: "string", description: "Working directory or worktree path (defaults to current working directory)." },
+        base_ref: { type: "string", description: "Optional git ref to diff against (defaults to HEAD)." },
+        use_llm: { type: "boolean", description: "Run Stage 2 Agentic Eval via gemini-api (default true)." },
+        model: { type: "string", description: "Model for Agentic Eval (default gemini-3.5-flash-lite)." },
+        project_path: { type: "string", description: "Optional project root path." }
+      }
+    }
   }
 ];
 
@@ -543,7 +681,7 @@ function handleMessage(msg) {
         result: {
           protocolVersion: (params && params.protocolVersion) || "2024-11-05",
           capabilities: { tools: {} },
-          serverInfo: { name: "vibecodetm-memory", version: "1.0.0" }
+          serverInfo: { name: "vibecodetm-memory", version: "1.1.0" }
         }
       });
     }
@@ -559,7 +697,23 @@ function handleMessage(msg) {
     if (method === "tools/call") {
       const toolName = params && params.name;
       const args = (params && params.arguments) || {};
-      const projectPath = resolveProjectRoot(args.project_path);
+      const projectPath = resolveProjectRoot(args.project_path || args.cwd);
+
+      if (toolName === "verify_changes") {
+        const report = verifyProjectChanges({
+          cwd: args.cwd || process.cwd(),
+          baseRef: args.base_ref || "",
+          useLlm: args.use_llm !== false,
+          model: args.model || "gemini-3.5-flash-lite",
+          record: Boolean(projectPath),
+          projectPath
+        });
+        return send({
+          jsonrpc: "2.0",
+          id,
+          result: { content: [{ type: "text", text: formatVerifyReport(report) }] }
+        });
+      }
 
       if (!projectPath) {
         return send({
@@ -575,7 +729,7 @@ function handleMessage(msg) {
         });
       }
 
-      if (!fs.existsSync(MEMORY_DB_FILE)) {
+      if (!fs.existsSync(MEMORY_DB_FILE) && toolName !== "memory_graph_record") {
         return send({
           jsonrpc: "2.0",
           id,
@@ -586,7 +740,8 @@ function handleMessage(msg) {
         });
       }
 
-      const db = openMemoryDb({ readonly: true });
+      const needsWrite = toolName === "memory_graph_record";
+      const db = openMemoryDb({ readonly: !needsWrite });
       try {
         let text = "";
         if (toolName === "memory_search") {
@@ -595,6 +750,10 @@ function handleMessage(msg) {
           text = handleMemoryTimeline(db, projectPath, args);
         } else if (toolName === "memory_details") {
           text = handleMemoryDetails(db, projectPath, args);
+        } else if (toolName === "memory_graph_query") {
+          text = handleMemoryGraphQuery(db, projectPath, args);
+        } else if (toolName === "memory_graph_record") {
+          text = handleMemoryGraphRecord(db, projectPath, args);
         } else {
           return send({
             jsonrpc: "2.0",

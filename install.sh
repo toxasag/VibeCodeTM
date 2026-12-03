@@ -156,6 +156,11 @@ fi
 for cli_name in agy claude codex grok playwright-mcp gemini-api; do
   [ -e "$ENGINES_DIR/$cli_name" ] && ln -sfn "$ENGINES_DIR/$cli_name" "/usr/local/bin/$cli_name"
 done
+if [ -f "$APP_DIR/vtm-verify.js" ]; then
+  chmod +x "$APP_DIR/vtm-verify.js"
+  ln -sfn "$APP_DIR/vtm-verify.js" "$ENGINES_DIR/vtm-verify"
+  ln -sfn "$ENGINES_DIR/vtm-verify" /usr/local/bin/vtm-verify
+fi
 [ -x /opt/citrolabs/ego-lite/ego ] && ln -sfn /opt/citrolabs/ego-lite/ego /usr/local/bin/ego
 [ -x /opt/citrolabs/ego-lite/ego-browser ] && ln -sfn /opt/citrolabs/ego-lite/ego-browser /usr/local/bin/ego-browser
 [ -e "$ENGINES_DIR/patch_agy.py" ] && ln -sfn "$ENGINES_DIR/patch_agy.py" /usr/local/bin/patch-agy

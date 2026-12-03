@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const Database = require('better-sqlite3');
-const { openMemoryDb } = require('./memory-db.js');
+const { openMemoryDb, rebuildProjectKnowledgeGraph } = require('./memory-db.js');
 
 const DB_FILE = '/home/vibecodetm/.local/share/vibecodetm/vibecodetm.db';
 const PROJECTS_ROOT = '/home/vibecodetm/projects';
@@ -993,6 +993,8 @@ function syncAllProjectsMemory({ force = false, projectFilter = null } = {}) {
           const arr = [...set].sort();
           memStmtInsImp.run(projectPath, f, arr.length, JSON.stringify(arr));
         }
+
+        rebuildProjectKnowledgeGraph(memDb, projectPath);
       });
       writeMemTx();
 

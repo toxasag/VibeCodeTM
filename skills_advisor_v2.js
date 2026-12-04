@@ -1715,8 +1715,300 @@ const SKILLS_ONTOLOGY = {
     "actionSteps": [
       "Открой и прочитай ~/.gemini/config/skills/replica-deploy/SKILL.md через view_file."
     ]
+  },
+
+  // === TIER 2: Core Engineering & Utility Skills ===
+  "systematic-debugging": {
+    "title": "Системный дебаг (Root Cause First)",
+    "icon": "🔬",
+    "category": "debugging",
+    "stems": ["баг", "ошибк", "root cause", "корнев причин", "стектрейс", "traceback", "не воспроизвод", "дебаг", "debug", "флак", "падает", "500", "почин"],
+    "why": "Запрещает фиксы наугад: требует прочитать полный traceback, стабильно воспроизвести сбой, проверить одну гипотезу и только потом править код.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/systematic-debugging/SKILL.md через view_file.",
+      "Phase 1 (Root Cause): изучи полный traceback/логи, воспроизведи сбой и найди первопричину до любых правок кода.",
+      "Сформируй минимальную гипотезу и внеси точечный фикс с регрессионной проверкой исходного симптома."
+    ]
+  },
+  "verification-before-completion": {
+    "title": "Гейт верификации (Evidence Before Claims)",
+    "icon": "✅",
+    "category": "testing",
+    "stems": ["провер", "верификац", "докаж", "готово ли", "проходят ли тест", "перед коммит", "перед мердж", "приемк", "verification"],
+    "why": "Железное правило: запрещено заявлять о готовности или исправлении без свежего запуска проверяющей команды и подтверждения вывода в этом же ходу.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/verification-before-completion/SKILL.md через view_file.",
+      "Запусти полную проверяющую команду (тест, сборка, воспроизведение исходного бага) и проверь exit code и вывод.",
+      "Формулируй итоговый статус строго по фактическому выводу последнего прогона."
+    ]
+  },
+  "writing-plans": {
+    "title": "Спецификации и пошаговые планы (Writing Plans)",
+    "icon": "📝",
+    "category": "architecture",
+    "stems": ["напиши план", "план реализац", "спецификац", "декомпозиц", "пошагов план", "архитектурн план", "writing-plans"],
+    "why": "Разбивает фичу на атомарные задачи с точными путями файлов, сигнатурами интерфейсов и проверяемыми тестами для каждого шага.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/writing-plans/SKILL.md через view_file.",
+      "Разбей задачу на независимые атомарные шаги с точными путями файлов, контрактами и командами проверки."
+    ]
+  },
+  "subagent-driven-development": {
+    "title": "Разработка волнами сабагентов (Subagent-Driven)",
+    "icon": "🤝",
+    "category": "architecture",
+    "stems": ["сабагент", "субагент", "волн агент", "параллельн задач", "swarm", "оркестратор", "subagent-driven"],
+    "why": "Организует параллельное исполнение независимых задач через свежих сабагентов без мусорного контекста и с двойным ревью (спека + качество кода).",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/subagent-driven-development/SKILL.md через view_file.",
+      "Выдели независимые единицы работы, передай каждому сабагенту чистый контекст, затем проверь спеку и код."
+    ]
+  },
+  "product-capability": {
+    "title": "Контракт фичи и инварианты (Product Capability)",
+    "icon": "📐",
+    "category": "architecture",
+    "stems": ["prd", "инвариант", "контракт фич", "ограничени продукт", "требовани", "product-capability", "capability"],
+    "why": "Превращает размытую продуктовую идею в явный инженерный контракт: фиксирует инварианты, границы и открытые вопросы до старта кода.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/product-capability/SKILL.md через view_file.",
+      "Отдели подтвержденные требования от открытых вопросов и зафиксируй инварианты до реализации."
+    ]
+  },
+  "module-regression": {
+    "title": "Реестр регрессий модулей (REGRESSION.md)",
+    "icon": "🔗",
+    "category": "testing",
+    "stems": ["регресс", "downstream", "сломал сосед", "regression.md", "зависим модул", "blast radius", "module-regression"],
+    "why": "Контролирует межмодульные зависимости: после правки модуля прогоняет приемочные команды всех его downstream-потребителей.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/module-regression/SKILL.md через view_file.",
+      "Проверь REGRESSION.md / IMPORTED_BY.md и прогони проверки для измененного модуля и всех затронутых потребителей."
+    ]
+  },
+  "agent-introspection-debugging": {
+    "title": "Интроспекция и выход из петли агента",
+    "icon": "🧭",
+    "category": "debugging",
+    "stems": ["зациклил", "петл агент", "интроспекц", "агент застрял", "воркер тупит", "повторн ретра", "agent-introspection"],
+    "why": "Останавливает слепые повторы при зацикливании воркера: фиксирует состояние сбоя, находит рассинхрон окружения и сужает шаг восстановления.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/agent-introspection-debugging/SKILL.md через view_file.",
+      "Зафиксируй точный сбой и историю последних вызовов, затем примени локальное восстановление вместо слепого ретрая."
+    ]
+  },
+  "security-review": {
+    "title": "Аудит безопасности веб-приложений (Security Review)",
+    "icon": "🔐",
+    "category": "security",
+    "stems": ["безопасност", "security", "уязвим", "sqli", "xss", "csrf", "авторизац", "аутентификац", "аудит безопасн", "утечк секрет", "инъекц"],
+    "why": "Чеклист безопасности для веб-API и фронтенда: управление секретами, строгая валидация схем (Zod/Pydantic), защита от SQLi/XSS/CSRF и аудит платежей.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/security-review/SKILL.md через view_file.",
+      "Проверь границы ввода, изоляцию доступа, отсутствие секретов в коде и идемпотентность критичных мутаций."
+    ]
+  },
+  "frontend-patterns": {
+    "title": "Паттерны React / Next.js (Frontend Patterns)",
+    "icon": "⚛️",
+    "category": "frontend",
+    "stems": ["react", "next.js", "nextjs", "useeffect", "ререндер", "состоян фронтенд", "zustand", "tanstack", "хук", "компонент react", "frontend-patterns"],
+    "why": "Архитектурные паттерны React и Next.js: композиция компонентов, управление состоянием, оптимизация ререндеров и безопасные границы данных.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/frontend-patterns/SKILL.md через view_file.",
+      "Примени композицию компонентов, переиспользуй существующие хуки и устрани лишние ререндеры."
+    ]
+  },
+  "backend-patterns": {
+    "title": "Паттерны Node.js / Express API (Backend Patterns)",
+    "icon": "⚙️",
+    "category": "backend",
+    "stems": ["node.js", "nodejs", "express", "api route", "репозитори", "сервисн сло", "очеред", "кэширован бэкенд", "backend-patterns", "middleware"],
+    "why": "Продакшн-паттерны для Node.js, Express и Next.js API: разделение repository/service слоев, транзакции БД, кэширование и обработка ошибок.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/backend-patterns/SKILL.md через view_file.",
+      "Раздели транспортный слой, бизнес-логику и доступ к данным с четкой обработкой ошибок."
+    ]
+  },
+  "e2e-testing": {
+    "title": "Playwright E2E и борьба с Flaky (E2E Testing)",
+    "icon": "🎭",
+    "category": "testing",
+    "stems": ["e2e", "playwright", "page object", "flaky", "сквозн тест", "автотест браузер", "e2e-testing"],
+    "why": "Надежные E2E-тесты на Playwright: Page Object Model, ожидание сетевых ответов вместо sleep, изоляция фикстур и стабилизация падающих тестов.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/e2e-testing/SKILL.md через view_file.",
+      "Построй стабильные E2E-проверки через детерминированные локаторы и явные ожидания ответов API."
+    ]
+  },
+  "documentation-lookup": {
+    "title": "Живая документация библиотек (Context7)",
+    "icon": "📚",
+    "category": "research",
+    "stems": ["context7", "актуальн док", "документац библиотек", "свеж api", "как в новой верс", "documentation-lookup"],
+    "why": "Получает свежую документацию фреймворков и SDK через Context7 MCP вместо устаревших данных из памяти модели.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/documentation-lookup/SKILL.md через view_file.",
+      "Сначала найди актуальный library ID и свежие примеры API через Context7 / поиск документации."
+    ]
+  },
+  "mcp-builder": {
+    "title": "Разработка MCP-серверов (MCP Builder)",
+    "icon": "🔌",
+    "category": "mcp",
+    "stems": ["mcp сервер", "создай mcp", "напиши mcp", "fastmcp", "mcp-builder", "mcp tool", "model context protocol"],
+    "why": "Гайд по проектированию и сборке надежных MCP-серверов на Python (FastMCP) и Node/TypeScript с валидацией схем и эргономичными инструментами.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/mcp-builder/SKILL.md через view_file.",
+      "Спроектируй компактные инструменты MCP с четкими схемами ввода/вывода и обработкой ошибок."
+    ]
+  },
+  "pdf": {
+    "title": "Обработка и генерация PDF",
+    "icon": "📄",
+    "category": "documents",
+    "stems": ["pdf", "пдф", "парсинг pdf", "вытащи из pdf", "сгенерируй pdf", "объедин pdf", "watermark"],
+    "why": "Чтение, извлечение таблиц и текста, слияние, разделение, OCR и генерация PDF-документов.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/pdf/SKILL.md через view_file.",
+      "Выбери подходящую библиотеку/скрипт для работы с PDF и проверь итоговый файл."
+    ]
+  },
+  "xlsx": {
+    "title": "Таблицы Excel и формулы (XLSX)",
+    "icon": "📊",
+    "category": "documents",
+    "stems": ["xlsx", "excel", "эксел", "таблиц с формул", "отчет в excel", "выгрузк в excel", "csv", "spreadsheet"],
+    "why": "Создание, разбор и правка .xlsx/.xlsm/.csv таблиц с проверкой формул, пересчетом значений и корректным форматированием.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/xlsx/SKILL.md через view_file.",
+      "Сформируй или обнови таблицу и обязательно проверь/пересчитай формулы без ошибок #REF!/#NAME?."
+    ]
+  },
+  "docx": {
+    "title": "Документы Word и шаблоны (DOCX)",
+    "icon": "📃",
+    "category": "documents",
+    "stems": ["docx", "word", "ворд", "документ word", "шаблон договора", "redline", "выгрузк в docx"],
+    "why": "Генерация, редактирование и правка .docx/.dotx документов с сохранением стилей, таблиц и поддержкой рецензирования.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/docx/SKILL.md через view_file.",
+      "Сгенерируй или обнови .docx и проверь визуальное отображение документа."
+    ]
+  },
+  "ui-demo": {
+    "title": "Запись UI-демо видео (Playwright Video)",
+    "icon": "🎬",
+    "category": "testing",
+    "stems": ["демо видео", "запиши демо", "видео обзор", "screen recording", "walkthrough", "ui-demo", "webm"],
+    "why": "Автоматически записывает плавные WebM-демонстрации работы веб-интерфейса через Playwright с видимым курсором и естественным темпом.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/ui-demo/SKILL.md через view_file.",
+      "Настрой сценарий прохода по UI и запиши проверенное видео без рывков и ошибок консоли."
+    ]
+  },
+
+  // === TIER 3: Marketing & Growth Skills (Strictly Gated by MARKETING_GROWTH) ===
+  "product-marketing": {
+    "title": "Продуктовый маркетинг и позиционирование",
+    "icon": "📣",
+    "category": "marketing",
+    "stems": ["product-marketing", "позиционирован", "icp", "ценностн предложен", "gtm", "маркетинг контекст"],
+    "why": "Фиксирует позиционирование продукта, ICP, ключевые боли и язык клиентов в .agents/product-marketing.md.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/product-marketing/SKILL.md через view_file."
+    ]
+  },
+  "cro": {
+    "title": "Оптимизация конверсии (CRO)",
+    "icon": "📈",
+    "category": "marketing",
+    "stems": ["cro", "конверси", "не конверт", "лид-форм", "увеличь конверс", "аудит лендинг"],
+    "why": "Аудит и рост конверсии посадочных страниц, форм захвата и прайсинга.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/cro/SKILL.md через view_file."
+    ]
+  },
+  "onboarding": {
+    "title": "Онбординг и активация в SaaS",
+    "icon": "✨",
+    "category": "marketing",
+    "stems": ["онбординг", "onboarding", "первый запуск", "активац пользовател", "aha moment", "empty state"],
+    "why": "Сокращает time-to-value в первой сессии: чеклисты, пустые состояния и сценарий первого результата.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/onboarding/SKILL.md через view_file."
+    ]
+  },
+  "copy-editing": {
+    "title": "Редактура и очистка копирайта (Copy Editing)",
+    "icon": "✂️",
+    "category": "marketing",
+    "stems": ["copy-editing", "вычитай текст", "редактур текст", "сократи текст", "освежи копирайт", "семь проход"],
+    "why": "7-проходная редактура существующего продающего текста с удалением ИИ-штампов без переписывания смысла с нуля.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/copy-editing/SKILL.md через view_file."
+    ]
+  },
+  "site-architecture": {
+    "title": "Архитектура сайта и перелинковка",
+    "icon": "🗺️",
+    "category": "marketing",
+    "stems": ["site-architecture", "структур сайт", "иерархи страниц", "перелинковк", "url структур", "навигац сайт"],
+    "why": "Проектирует иерархию страниц, URL-структуру, навигацию и внутреннюю перелинковку под поиск и пользователей.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/site-architecture/SKILL.md через view_file."
+    ]
+  },
+  "programmatic-seo": {
+    "title": "Programmatic SEO (страницы по шаблону)",
+    "icon": "🕸️",
+    "category": "marketing",
+    "stems": ["programmatic-seo", "программатик seo", "шаблонн seo", "массов страниц", "seo страниц по шаблон"],
+    "why": "Масштабирование полезных посадочных страниц по данным и шаблонам без дублей и thin content.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/programmatic-seo/SKILL.md через view_file."
+    ]
+  },
+  "seo-ai-visibility": {
+    "title": "SEO и видимость в AI-ответах (GEO/AEO)",
+    "icon": "🤖",
+    "category": "marketing",
+    "stems": ["seo-ai-visibility", "видимост в ии", "ai search", "chatgpt поиск", "краулер ии", "llms.txt", "geo аудит"],
+    "why": "Аудит видимости сайта одновременно для классического поиска и AI-ассистентов (краулеры, структура ответов, цитируемость).",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/seo-ai-visibility/SKILL.md через view_file."
+    ]
+  },
+  "analytics": {
+    "title": "План аналитики и трекинг событий",
+    "icon": "📉",
+    "category": "marketing",
+    "stems": ["analytics", "tracking plan", "план событ", "ga4", "gtm", "posthog", "mixpanel", "utm", "аналитик событ"],
+    "why": "Проектирование плана событий, корректный подсчет воронок и проверка разметки GA4/GTM/PostHog/Mixpanel/UTM.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/analytics/SKILL.md через view_file."
+    ]
   }
 };
+
+// Strictly isolated marketing/growth skills: never surfaced on pure engineering tasks
+const MARKETING_ONLY_SLUGS = new Set([
+    'product-marketing',
+    'cro',
+    'onboarding',
+    'copy-editing',
+    'site-architecture',
+    'programmatic-seo',
+    'seo-ai-visibility',
+    'analytics'
+]);
+
+function isMarketingSkillAllowed(slug, intents = [], rawPrompt = '') {
+    if (!MARKETING_ONLY_SLUGS.has(slug)) return true;
+    if (Array.isArray(intents) && intents.includes('MARKETING_GROWTH')) return true;
+    const low = String(rawPrompt || '').toLowerCase();
+    return Boolean(slug && low.includes(slug));
+}
 
 // Intent and Domain Classifier
 function analyzeTaskIntent(text, project) {
@@ -1783,6 +2075,24 @@ function analyzeTaskIntent(text, project) {
     }
     if (/^(?:да[,!\s]|ок[,!\s]|согласен|приступай|делай по плану|стартуй|погнали|выполняй план)/i.test(low.trim())) {
         intents.push('PLAN_EXECUTION');
+    }
+    if (/(?:конверси|\bcro\b|воронк[ауи]|онбординг|\bonboarding\b|позиционирован|\bicp\b|\bgtm\b|маркетинг|продвижен|programmatic[\s-]?seo|программатик[\s-]?seo|структур[ауы]\s+сайта|перелинковк|семантическ|\bga4\b|posthog|mixpanel|\butm[\s_-]|tracking[\s-]?plan|план\s+событ|ai[\s-]?visibility|видимост[ьи]\s+в\s+ии|редактур[ауы]\s+текст|вычитай\s+текст|оффер\s+лендинг|продающ[а-я]*\s+лендинг|product[\s-]?marketing|site[\s-]?architecture|copy[\s-]?editing)/i.test(low)) {
+        intents.push('MARKETING_GROWTH');
+    }
+    if (/(?:спроектир|спецификац|\bprd\b|инвариант|декомпозир|пошагов[а-я]*\s+план|дорожн[а-я]*\s+карт|архитектур[а-я]*\s+план|сабагент|субагент|волн[аы]\s+агент|\bswarm\b|оркестрац)/i.test(low)) {
+        intents.push('PLANNING_SPEC');
+    }
+    if (/(?:зациклил|петл[яеи]|интроспекц|agent.*fail|повторн[а-я]*\s+ретра|горит\s+токен|воркер\s+тупит|агент\s+застрял)/i.test(low)) {
+        intents.push('AGENT_DEBUG');
+    }
+    if (/(?:mcp[\s-]?сервер|создай\s+mcp|напиши\s+mcp|mcp[\s-]?tool|mcp[\s-]?builder|fastmcp)/i.test(low)) {
+        intents.push('MCP_DEV');
+    }
+    if (/(?:\.xlsx|\.docx|\.csv|\bexcel\b|эксел|таблиц[ауы]\s+с\s+формул|word\s+документ|ворд|выгрузк[ауи]\s+в\s+(?:excel|pdf|docx)|парсинг\s+pdf|генерац[а-я]*\s+pdf|\bxlsx\b|\bdocx\b)/i.test(low)) {
+        intents.push('DOC_EXPORT');
+    }
+    if (/(?:запиши\s+демо|демо[\s-]?видео|видео[\s-]?обзор|walkthrough|screen\s+recording|ui[\s-]?demo|\bwebm\b)/i.test(low)) {
+        intents.push('UI_DEMO');
     }
     if (intents.length === 0) {
         intents.push('FEATURE');
@@ -1867,6 +2177,14 @@ const MCP_CATALOG = {
         "tools": ["memory_search", "memory_timeline", "memory_details"],
         "stems": ["память", "прошл", "сесси", "истор", "сломал", "опять", "регресс", "зависимост", "кто импортирует", "архитектур", "доработ", "исправ"],
         "why": "3-шаговый FTS5-поиск по автопамяти проекта: AI-выжимки прошлых сессий с пометкой актуальности, FILE_HISTORY и карта импортов (JS/TS + Python)."
+    },
+    "context7": {
+        "name": "context7",
+        "title": "Context7 (Live Library & Framework Docs)",
+        "icon": "📚",
+        "tools": ["resolve-library-id", "query-docs"],
+        "stems": ["context7", "документац", "свеж api", "верси библиотек", "next.js", "prisma", "drizzle", "tailwind", "react"],
+        "why": "Подтягивает актуальную документацию библиотек и фреймворков вместо устаревших знаний модели."
     }
 };
 
@@ -1989,11 +2307,22 @@ function buildSeniorPrompt(rawPrompt, skills, intents = [], project = '', mcpSer
         expertRole = 'Principal Technical Copywriter & Anti-Slop Content Strategist';
     } else if (intents.includes('AUDIT')) {
         expertRole = 'Principal Systems Auditor & Architecture Reviewer';
+    } else if (intents.includes('MCP_DEV')) {
+        expertRole = 'Senior MCP Protocol & Tooling Architect';
+    } else if (intents.includes('PLANNING_SPEC')) {
+        expertRole = 'Principal Product & Systems Specification Architect';
+    } else if (intents.includes('MARKETING_GROWTH')) {
+        expertRole = 'Senior Growth Engineer, CRO & Search Architecture Specialist';
     }
 
     // 2. Action steps from skills
     const combinedSteps = [];
     const seenSteps = new Set();
+    if (intents.includes('BUG_FIX')) {
+        const rootCauseRule = 'Phase 1 (Systematic Debugging — Root Cause First): прочитай полный traceback/логи и стабильно воспроизведи исходный сбой ДО любых правок кода.';
+        seenSteps.add(rootCauseRule);
+        combinedSteps.push(rootCauseRule);
+    }
     for (const s of skills) {
         const steps = s.actionSteps || [];
         for (const st of steps) {
@@ -2027,7 +2356,7 @@ function buildSeniorPrompt(rawPrompt, skills, intents = [], project = '', mcpSer
         ? mcpServers 
         : matchMcpServers(rawPrompt, intents, project);
 
-    let promptBody = 'Ты — ' + expertRole + ' в vibecodetm.\n' +
+    let promptBody = 'Ты — ' + expertRole + ' в VibeCodeTM.\n' +
         'Приступай к реализации задачи со строгим соблюдением архитектурных стандартов и контрактов:\n\n' +
         '1. 🎯 РОЛЬ\n' +
         'Ты выступаешь как ' + expertRole + '. Твоя цель — решить задачу фундаментально, надежно и с обязательным живым доказательством работоспособности.\n\n' +
@@ -2079,6 +2408,7 @@ function buildSeniorPrompt(rawPrompt, skills, intents = [], project = '', mcpSer
         '7. ⚡ КРИТЕРИИ ПРИЕМКИ И ЖИВАЯ ПРОВЕРКА (Live Proof & Result-First)\n' +
         '- Деплой на прод-сервер: перед завершением ОБЯЗАТЕЛЬНО выполни деплой командой /usr/local/bin/vtm-deploy.\n' +
         '- Проверка фичи на живом URL: проверь реальный ответ функционала (запрещен фиктивный curl /health -> 200).\n' +
+        '- Железный гейт верификации (verification-before-completion): запрещены заявления «исправлено/работает/готово» без свежего вывода команды в этом ходу (exit code 0); баг считается исправленным только после повторного прогона исходного симптома.\n' +
         '- Обязательная проверка: ' + verificationMethod + '\n' +
         '- Покажи живой вывод терминала: пока результат не проверен вживую с кодом возврата 0 / HTTP 200, шаг считается несделанным.\n' +
         '- Формат сдачи (Result-First):\n' +
@@ -2089,19 +2419,16 @@ function buildSeniorPrompt(rawPrompt, skills, intents = [], project = '', mcpSer
     return promptBody.trim();
 }
 
+const GENERIC_TRIO_SLUGS = new Set(['live-path-execution', 'code-review', 'result-first']);
 
-// Main Recommendation Function
-function recommendSkills(params) {
-    const { prompt = '', sessionGoal = '', lastResponse = '', project = '', availableSkills = [] } = params;
-    const rawPrompt = (prompt || '').trim();
-
-    const pText = rawPrompt.toLowerCase();
+// Shared scoring engine used by both recommendSkills() and getFilteredSkillsSummary()
+function scoreCatalogSkills({ rawPrompt = '', sessionGoal = '', lastResponse = '', project = '', availableSkills = [], intents = null, includeAllAllowed = false }) {
+    const cleanPrompt = String(rawPrompt || '').trim();
+    const pText = cleanPrompt.toLowerCase();
     const context = (pText + ' ' + (sessionGoal || '') + ' ' + (lastResponse || '') + ' ' + (project || '')).toLowerCase();
-    const fullText = (rawPrompt + ' ' + (lastResponse ? lastResponse.slice(0, 500) : '') + ' ' + (sessionGoal || '')).trim();
-    const intents = analyzeTaskIntent(fullText || project, project);
-    const matchedMcp = matchMcpServers(rawPrompt || fullText, intents, project);
+    const fullText = (cleanPrompt + ' ' + (lastResponse ? lastResponse.slice(0, 500) : '') + ' ' + (sessionGoal || '')).trim();
+    const resolvedIntents = Array.isArray(intents) && intents.length > 0 ? intents : analyzeTaskIntent(fullText || project, project);
 
-    const GENERIC_TRIO = new Set(['live-path-execution', 'code-review', 'result-first']);
     const scoredList = [];
     const catalog = { ...SKILLS_ONTOLOGY };
 
@@ -2115,7 +2442,9 @@ function recommendSkills(params) {
                     icon: sk.icon || '💡',
                     category: sk.category || 'general',
                     stems: (sk.triggers && sk.triggers.length > 0) ? sk.triggers : [sk.slug.toLowerCase(), sk.slug.replace(/-/g, ' ')],
-                    why: 'Специализированный навык для качественного решения задачи ' + sk.slug + '.',
+                    why: (sk.description && !String(sk.description).startsWith('<div'))
+                        ? String(sk.description).slice(0, 260)
+                        : ('Специализированный навык для качественного решения задачи ' + sk.slug + '.'),
                     actionSteps: [
                         'Примени специфические требования скилла ' + sk.slug + '.',
                         'Подтверди работоспособность живым запуском.'
@@ -2147,8 +2476,8 @@ function recommendSkills(params) {
                         for (const s of targetSkills) {
                             const trimmed = s.trim();
                             if (trimmed) {
-                                const cap = GENERIC_TRIO.has(trimmed) ? 12 : 45;
-                                const step = GENERIC_TRIO.has(trimmed) ? 6 : 20;
+                                const cap = GENERIC_TRIO_SLUGS.has(trimmed) ? 12 : 45;
+                                const step = GENERIC_TRIO_SLUGS.has(trimmed) ? 6 : 20;
                                 learnedBoosts[trimmed] = Math.min((learnedBoosts[trimmed] || 0) + step, cap);
                             }
                         }
@@ -2159,6 +2488,11 @@ function recommendSkills(params) {
     } catch(e) {}
 
     for (const [slug, meta] of Object.entries(catalog)) {
+        // Strict isolation gate: marketing skills never enter engineering runs
+        if (!isMarketingSkillAllowed(slug, resolvedIntents, cleanPrompt)) {
+            continue;
+        }
+
         let score = 15;
         if (learnedBoosts[slug]) {
             score += learnedBoosts[slug];
@@ -2196,114 +2530,160 @@ function recommendSkills(params) {
 
         // 3. Intent Affinity Boosters
         let intentBoost = 0;
-        if (intents.includes('DB_RLS_MIGRATION')) {
+        if (resolvedIntents.includes('DB_RLS_MIGRATION')) {
             if (slug === 'postgres-rls-multitenant') intentBoost += 75;
             if (slug === 'confirm-mechanics') intentBoost += 30;
-            if (!intents.includes('UI_DESIGN') && (slug === 'ui-ux-pro-max' || slug === 'shadcn-21st')) intentBoost -= 60;
+            if (slug === 'module-regression') intentBoost += 25;
+            if (!resolvedIntents.includes('UI_DESIGN') && (slug === 'ui-ux-pro-max' || slug === 'shadcn-21st')) intentBoost -= 60;
         }
-        if (intents.includes('PRINT_DOCUMENTS')) {
+        if (resolvedIntents.includes('PRINT_DOCUMENTS')) {
             if (slug === 'print-a4-documents-ru') intentBoost += 70;
             if (slug === 'confirm-mechanics') intentBoost += 40;
             if (slug === 'ui-ux-pro-max') intentBoost += 25;
         }
-        if (intents.includes('API_INTEGRATION')) {
+        if (resolvedIntents.includes('API_INTEGRATION')) {
             if (slug === 'api-connector-builder' || slug === 'api-design') intentBoost += 60;
+            if (slug === 'backend-patterns') intentBoost += 45;
+            if (slug === 'security-review') intentBoost += 30;
             if (slug === 'webhook-chat-deduplication' && /чат|вебхук|webhook|мессенджер|telegram|whatsapp|max|сделк|дубл/.test(pText)) intentBoost += 55;
             if (slug === 'fastapi-backend') intentBoost += 35;
         }
-        if (intents.includes('SECURITY_VAULT')) {
+        if (resolvedIntents.includes('SECURITY_VAULT')) {
+            if (slug === 'security-review') intentBoost += 70;
             if (slug === 'data-vault-ops' || slug === 'agent-security-hardening') intentBoost += 65;
             if (slug === 'code-review') intentBoost += 35;
         }
-        if (intents.includes('PLAN_EXECUTION')) {
+        if (resolvedIntents.includes('PLAN_EXECUTION')) {
             if (slug === 'live-path-execution') intentBoost += 55;
+            if (slug === 'verification-before-completion') intentBoost += 45;
             if (slug === 'code-review') intentBoost += 40;
             if (slug === 'result-first') intentBoost += 30;
         }
-        if (intents.includes('BUG_FIX')) {
+        if (resolvedIntents.includes('BUG_FIX')) {
+            if (slug === 'systematic-debugging') intentBoost += 60;
+            if (slug === 'verification-before-completion') intentBoost += 35;
+            if (slug === 'module-regression' && /импорт|сосед|регресс|сломал|общ/.test(pText)) intentBoost += 30;
             if (slug === 'code-review' || slug === 'live-path-execution') intentBoost += 25;
             if (slug === 'understand-situation') intentBoost += 25;
         }
-        if (intents.includes('PAYMENT_FINANCE')) {
+        if (resolvedIntents.includes('AGENT_DEBUG')) {
+            if (slug === 'agent-introspection-debugging') intentBoost += 80;
+            if (slug === 'systematic-debugging') intentBoost += 45;
+        }
+        if (resolvedIntents.includes('PLANNING_SPEC')) {
+            if (slug === 'writing-plans') intentBoost += 65;
+            if (slug === 'product-capability') intentBoost += 60;
+            if (slug === 'subagent-driven-development') intentBoost += (/сабагент|субагент|волн|swarm|параллельн/.test(pText) ? 55 : 25);
+        }
+        if (resolvedIntents.includes('PAYMENT_FINANCE')) {
             if (slug === 'confirm-mechanics') intentBoost += 55;
+            if (slug === 'security-review') intentBoost += 35;
             if (slug === 'postgres-rls-multitenant' || slug === 'print-a4-documents-ru') intentBoost += 25;
         }
-        if (intents.includes('UI_DESIGN')) {
+        if (resolvedIntents.includes('UI_DESIGN')) {
             if (slug === 'hallmark' || slug === 'taste-skill' || slug === 'ui-ux-pro-max' || slug === 'apple-ui-designer' || slug === 'shadcn-21st') intentBoost += 45;
+            if (slug === 'frontend-patterns') intentBoost += (/react|next|хук|state|zustand|tanstack|рендер/.test(pText) ? 55 : 30);
             if (slug === 'web-page-reviewer' || slug === 'compare-screenshots') intentBoost += 35;
             if (slug === '10k-checklist' || slug === 'aura-cyrillic-google-fonts') intentBoost += 25;
         }
-        if (intents.includes('REFERENCE_CLONE')) {
+        if (resolvedIntents.includes('REFERENCE_CLONE')) {
             if (slug === 'craft-anything' || slug === 'replica-recon' || slug === 'replica-build' || slug === 'reference-clone' || slug === 'hallmark' || slug === 'reanimate') intentBoost += 65;
             if (slug === 'codex-web-kit' || slug === 'compare-screenshots') intentBoost += 40;
         }
-        if (intents.includes('ANIMATION_SCROLL')) {
+        if (resolvedIntents.includes('ANIMATION_SCROLL')) {
             if (slug === 'scroll-choreography' || slug === 'reanimate') intentBoost += 65;
             if (slug === 'hallmark') intentBoost += 35;
         }
-        if (intents.includes('NEXTJS_WORKFLOW')) {
+        if (resolvedIntents.includes('NEXTJS_WORKFLOW')) {
             if (slug === 'codex-web-kit') intentBoost += 65;
+            if (slug === 'frontend-patterns') intentBoost += 55;
             if (slug === 'shadcn-21st' || slug === 'hallmark') intentBoost += 35;
         }
-        if (intents.includes('TELEGRAM')) {
+        if (resolvedIntents.includes('TELEGRAM')) {
             if (slug === 'telegram-bot-auth' || slug === 'webhook-chat-deduplication' || slug === 'browser-persistent-profile') intentBoost += 45;
         }
-        if (intents.includes('SEARCH_SCRAPING')) {
+        if (resolvedIntents.includes('SEARCH_SCRAPING')) {
             if (slug === 'ego-browser') intentBoost += (/авториз|залогин|аккаунт|профил|кук|cookie|ego/.test(pText) ? 95 : 55);
             if (slug === 'browser-persistent-profile' || slug === 'web-surf' || slug === 'scraping-apis-for-devs') intentBoost += 55;
         }
-        if (intents.includes('CLEANUP')) {
+        if (resolvedIntents.includes('CLEANUP')) {
             if (slug === 'truth-first-pruning' || slug === 'product-hygiene') intentBoost += 55;
         }
-        if (intents.includes('DEPLOY_GIT')) {
+        if (resolvedIntents.includes('DEPLOY_GIT')) {
             if (slug === 'prod-deploy-verifier' || slug === 'port-and-delivery') intentBoost += 55;
             if (slug === 'autopilot' || slug === 'split-to-prs') intentBoost += 30;
         }
-        if (intents.includes('COPYWRITE')) {
+        if (resolvedIntents.includes('COPYWRITE')) {
             if (slug === 'anti-slop-copywriting' || slug === 'anti-ai-sludge' || slug === 'humanizer-ru') intentBoost += 55;
             if (slug === 'human-first-writing') intentBoost += 35;
         }
-        if (intents.includes('WIDGET_CHAT')) {
+        if (resolvedIntents.includes('WIDGET_CHAT')) {
             if (slug === 'webhook-chat-deduplication') intentBoost += 55;
             if (slug === 'record-drawer-sheet' || slug === 'ui-ux-pro-max') intentBoost += 45;
             if (slug === 'scenario-testing' || slug === 'shadcn-21st') intentBoost += 40;
         }
-        if (intents.includes('UI_MODAL_FORM')) {
+        if (resolvedIntents.includes('UI_MODAL_FORM')) {
             if (slug === 'record-drawer-sheet') intentBoost += 60;
             if (slug === 'ui-ux-pro-max' || slug === 'shadcn-21st') intentBoost += 45;
             if (slug === 'scenario-testing') intentBoost += 35;
         }
-        if (intents.includes('VERIFY_TEST')) {
+        if (resolvedIntents.includes('VERIFY_TEST')) {
+            if (slug === 'verification-before-completion' || slug === 'e2e-testing') intentBoost += 55;
             if (slug === 'web-page-reviewer' || slug === 'scenario-testing' || slug === 'replica-test') intentBoost += 45;
-            if (slug === 'live-path-execution') intentBoost += 35;
+            if (slug === 'module-regression' || slug === 'live-path-execution') intentBoost += 35;
         }
-        if (intents.includes('AUDIT')) {
+        if (resolvedIntents.includes('AUDIT')) {
             if (slug === 'understand' && /граф|зависимост|архитектур|весь проект/.test(pText)) intentBoost += 65;
             if (slug === 'understand-situation' || slug === 'product-perspectives' || slug === 'agent-architecture-audit') intentBoost += 50;
             if (slug === 'goal-driven-exploration') intentBoost += 30;
         }
+        if (resolvedIntents.includes('MCP_DEV')) {
+            if (slug === 'mcp-builder') intentBoost += 80;
+        }
+        if (resolvedIntents.includes('DOC_EXPORT')) {
+            if (slug === 'xlsx' && /xlsx|excel|эксел|csv|формул|таблиц/.test(pText)) intentBoost += 70;
+            if (slug === 'docx' && /docx|word|ворд|договор|redline/.test(pText)) intentBoost += 70;
+            if (slug === 'pdf' && /pdf|пдф/.test(pText)) intentBoost += 70;
+        }
+        if (resolvedIntents.includes('UI_DEMO')) {
+            if (slug === 'ui-demo') intentBoost += 80;
+        }
+        if (slug === 'documentation-lookup' && /документац|context7|свеж.*верс|актуальн.*api/.test(pText)) {
+            intentBoost += 55;
+        }
+        if (resolvedIntents.includes('MARKETING_GROWTH')) {
+            if (slug === 'product-marketing' && /позиционирован|icp|gtm|product-marketing|ценностн/.test(pText)) intentBoost += 70;
+            else if (slug === 'cro' && /конверси|\bcro\b|лид-форм|не конверт|лендинг/.test(pText)) intentBoost += 70;
+            else if (slug === 'onboarding' && /онбординг|onboarding|первый запуск|активац|aha/.test(pText)) intentBoost += 70;
+            else if (slug === 'copy-editing' && /редактур|вычитай|copy-editing|сократи текст|освежи текст/.test(pText)) intentBoost += 70;
+            else if (slug === 'site-architecture' && /структур.*сайт|перелинковк|иерархи.*страниц|url структур|site-architecture/.test(pText)) intentBoost += 70;
+            else if (slug === 'programmatic-seo' && /programmatic|программатик|шаблон.*seo|массов.*страниц/.test(pText)) intentBoost += 70;
+            else if (slug === 'seo-ai-visibility' && /ai[\s-]?visibility|видимост.*ии|chatgpt|краулер|llms\.txt|geo/.test(pText)) intentBoost += 70;
+            else if (slug === 'analytics' && /ga4|gtm|posthog|mixpanel|utm|план событ|tracking|analytics/.test(pText)) intentBoost += 70;
+            else if (MARKETING_ONLY_SLUGS.has(slug)) intentBoost += 30;
+        }
 
         const hasRelevance = stemHits > 0 || contextHits > 0 || (pText && pText.includes(slug));
-        if (hasRelevance || intentBoost >= 45 || (intents.includes('PLAN_EXECUTION') && GENERIC_TRIO.has(slug))) {
+        if (includeAllAllowed || hasRelevance || intentBoost >= 45 || (resolvedIntents.includes('PLAN_EXECUTION') && GENERIC_TRIO_SLUGS.has(slug))) {
             score += intentBoost;
 
             // Project stack affinities
             const pLow = (project || '').toLowerCase();
             if (pLow.includes('freeapi') || pLow.includes('voxly') || pLow.includes('tg')) {
-                if (slug === 'postgres-rls-multitenant' && intents.includes('DB_RLS_MIGRATION')) score += 20;
-                if (slug === 'print-a4-documents-ru' && intents.includes('PRINT_DOCUMENTS')) score += 20;
-                if (slug === 'webhook-chat-deduplication' && (intents.includes('WIDGET_CHAT') || (intents.includes('API_INTEGRATION') && /чат|вебхук|webhook|мессенджер|telegram|whatsapp|max|сделк|дубл/.test(pText)))) score += 20;
-                if (slug === 'telegram-bot-auth' && intents.includes('TELEGRAM')) score += 15;
-                if (slug === 'confirm-mechanics' && intents.includes('PAYMENT_FINANCE')) score += 15;
+                if (slug === 'postgres-rls-multitenant' && resolvedIntents.includes('DB_RLS_MIGRATION')) score += 20;
+                if (slug === 'print-a4-documents-ru' && resolvedIntents.includes('PRINT_DOCUMENTS')) score += 20;
+                if (slug === 'webhook-chat-deduplication' && (resolvedIntents.includes('WIDGET_CHAT') || (resolvedIntents.includes('API_INTEGRATION') && /чат|вебхук|webhook|мессенджер|telegram|whatsapp|max|сделк|дубл/.test(pText)))) score += 20;
+                if (slug === 'telegram-bot-auth' && resolvedIntents.includes('TELEGRAM')) score += 15;
+                if (slug === 'confirm-mechanics' && resolvedIntents.includes('PAYMENT_FINANCE')) score += 15;
             }
             if (pLow.includes('vibe') || pLow.includes('hunter')) {
-                if (slug === 'taste-skill' && intents.includes('UI_DESIGN')) score += 20;
+                if (slug === 'taste-skill' && resolvedIntents.includes('UI_DESIGN')) score += 20;
             }
 
             scoredList.push({
                 slug,
                 ...meta,
-                isGenericTrio: GENERIC_TRIO.has(slug),
+                isGenericTrio: GENERIC_TRIO_SLUGS.has(slug),
                 stemHits,
                 rawScore: score,
                 score: Math.min(score, 100)
@@ -2315,6 +2695,24 @@ function recommendSkills(params) {
         if ((b.rawScore || b.score) !== (a.rawScore || a.score)) return (b.rawScore || b.score) - (a.rawScore || a.score);
         return (b.stemHits || 0) - (a.stemHits || 0);
     });
+
+    return { scoredList, intents: resolvedIntents, catalog };
+}
+
+// Main Recommendation Function
+function recommendSkills(params) {
+    const { prompt = '', sessionGoal = '', lastResponse = '', project = '', availableSkills = [] } = params;
+    const rawPrompt = (prompt || '').trim();
+    const fullText = (rawPrompt + ' ' + (lastResponse ? lastResponse.slice(0, 500) : '') + ' ' + (sessionGoal || '')).trim();
+    const { scoredList, intents, catalog } = scoreCatalogSkills({
+        rawPrompt,
+        sessionGoal,
+        lastResponse,
+        project,
+        availableSkills,
+        includeAllAllowed: false
+    });
+    const matchedMcp = matchMcpServers(rawPrompt || fullText, intents, project);
 
     let candidates = scoredList.filter(s => s.score >= 35);
 
@@ -2488,6 +2886,13 @@ const EXTERNAL_CATALOG = [
         repo: "https://github.com/cporter202/API-mega-list",
         keywords: ["каталог api", "внешнее api", "сторонний сервис", "интеграция api", "mega list"],
         why: "База из 500+ готовых production-ready API с примерами авторизации."
+    },
+    {
+        name: "context7",
+        type: "mcp",
+        repo: "https://github.com/upstash/context7",
+        keywords: ["context7", "актуальная документация", "документация библиотек", "свежий api", "documentation-lookup"],
+        why: "MCP-сервер живой документации библиотек и фреймворков (Next.js, React, Drizzle, Tailwind и др.) против галлюцинаций устаревших API."
     }
 ];
 
@@ -2602,7 +3007,7 @@ function searchProjectDocs(projectDir, query) {
 
 function detectUserIntent(rawPrompt) {
     const text = (rawPrompt || '').trim().toLowerCase();
-    if (!text) return { isContinuation: false, isNewTask: false, isAuditOnly: false };
+    if (!text) return { isContinuation: false, isNewTask: false, isAuditOnly: false, needsClarification: false };
 
     const explicitAuditOnly = /(?:не реализовывай код|без написания кода|код не пиши|сначала расскажи|только аудит|режим read-only|read[\s-]?only|не пиши код|сначала план|правки пока не вносить|ничего не меняй|не меняй код|только посмотри)/i.test(text);
     const analyticalQuestion = /(?:что\s+(?:у\s+нас\s+)?(?:ещ[её]\s+)?осталось|сверь\s+план|выдай\s+(?:итоговый\s+)?(?:пошаговый\s+)?план|скажи\s+что\s+будем\s+делать|предложи\s+план|проведи\s+(?:полный\s+)?аудит|изучи\s+и\s+расскажи|проверь\s+(?:вс[её]\s+)?и\s+(?:расскажи|скажи)|посмотри\s+и\s+(?:скажи|расскажи)|объясни\s+(?:что\s+случилось|почему|как\s+работает)|расскажи\s+(?:мне\s+)?(?:про|как|что))/i.test(text);
@@ -2646,10 +3051,21 @@ function detectUserIntent(rawPrompt) {
     }
 
     const isNewTask = !isContinuation;
+    const hasConcreteAnchor = /(?:https?:\/\/|\.[a-z]{2,4}\b|\/[a-z0-9_.-]+\/|```|traceback|error:|exception|status\s*\d{3}|строк[аеи]\s*\d|#\d+|select\s+|create\s+table)/i.test(rawPrompt || '');
+    const hasBroadCreativeVerb = /(?:сделай|создай|добавь|переделай|разработай|придумай|внедри|перепиши|спроектируй|собери)/i.test(text);
+    const needsClarification = Boolean(
+        isNewTask &&
+        !isAuditOnly &&
+        text.length > 0 &&
+        text.length < 90 &&
+        hasBroadCreativeVerb &&
+        !hasConcreteAnchor
+    );
     return {
         isContinuation,
         isNewTask,
-        isAuditOnly
+        isAuditOnly,
+        needsClarification
     };
 }
 
@@ -3032,6 +3448,29 @@ function getProjectContext(projectName, currentSessionId = '', rawPrompt = '') {
         } catch(e) {}
     }
 
+    // 6. Optional Domain Glossary (CONTEXT.md) & Module Regression Ledger (REGRESSION.md)
+    const readFirstOptionalDoc = (candidates, limit = 1500) => {
+        for (const p of candidates) {
+            if (fs.existsSync(p)) {
+                try {
+                    const txt = fs.readFileSync(p, 'utf8').trim();
+                    if (txt) return txt.slice(0, limit);
+                } catch(e) {}
+            }
+        }
+        return '';
+    };
+    const domainGlossarySnippet = readFirstOptionalDoc([
+        path.join(projDir, 'CONTEXT.md'),
+        path.join(projDir, 'docs', 'CONTEXT.md'),
+        path.join(projDir, '.vibecodetm-memory', 'CONTEXT.md')
+    ], 1500);
+    const regressionLedgerSnippet = readFirstOptionalDoc([
+        path.join(projDir, 'REGRESSION.md'),
+        path.join(projDir, 'docs', 'REGRESSION.md'),
+        path.join(projDir, '.vibecodetm-memory', 'REGRESSION.md')
+    ], 1500);
+
     return {
         name: cleanName,
         path: projDir,
@@ -3041,7 +3480,9 @@ function getProjectContext(projectName, currentSessionId = '', rawPrompt = '') {
         recentCommits: recentCommits,
         pastSessions: pastSessions,
         capabilitiesSnippet: capabilitiesSnippet,
-        blastRadiusSnippet: blastRadiusSnippet
+        blastRadiusSnippet: blastRadiusSnippet,
+        domainGlossarySnippet: domainGlossarySnippet,
+        regressionLedgerSnippet: regressionLedgerSnippet
     };
 }
 
@@ -3176,6 +3617,109 @@ function getAllSkillsSummary() {
     }
 
     return list.join('\n');
+}
+
+function getFilteredSkillsSummary({ rawPrompt = '', sessionGoal = '', lastResponse = '', project = '', intents = null, maxSkills = 30, needsClarification = false } = {}) {
+    const cleanPrompt = String(rawPrompt || '').trim();
+    const resolvedIntents = (Array.isArray(intents) && intents.length > 0)
+        ? intents
+        : analyzeTaskIntent((cleanPrompt + ' ' + (sessionGoal || '')).trim() || project, project);
+
+    const diskSkills = [];
+    const indexMetaBySlug = new Map();
+    try {
+        const idxPath = '/home/vibecodetm/.local/share/vibecodetm/skills_index.json';
+        if (fs.existsSync(idxPath)) {
+            const data = JSON.parse(fs.readFileSync(idxPath, 'utf8'));
+            for (const s of (data.skills || [])) {
+                if (s && s.slug) {
+                    diskSkills.push(s);
+                    indexMetaBySlug.set(s.slug, s);
+                }
+            }
+        }
+    } catch(e) {}
+
+    const { scoredList, catalog } = scoreCatalogSkills({
+        rawPrompt: cleanPrompt,
+        sessionGoal,
+        lastResponse,
+        project,
+        availableSkills: diskSkills,
+        intents: resolvedIntents,
+        includeAllAllowed: true
+    });
+
+    // Count total catalog including installed external tools
+    const allSlugs = new Set(Object.keys(catalog));
+    const installedExt = [];
+    for (const ext of EXTERNAL_CATALOG) {
+        if (!allSlugs.has(ext.name) && isToolInstalled(ext.name)) {
+            allSlugs.add(ext.name);
+            installedExt.push(ext);
+        }
+    }
+    const totalCount = allSlugs.size;
+
+    const cap = Math.max(1, Number(maxSkills) || 30);
+    const chosen = [];
+    const chosenSlugs = new Set();
+    const addSlug = (slug) => {
+        if (!slug || chosenSlugs.has(slug) || chosen.length >= cap) return;
+        if (!isMarketingSkillAllowed(slug, resolvedIntents, cleanPrompt)) return;
+        const item = scoredList.find(x => x.slug === slug);
+        if (!item) return;
+        chosenSlugs.add(slug);
+        chosen.push(item);
+    };
+
+    // Guarantee core discipline anchors for the detected intents
+    if (resolvedIntents.includes('BUG_FIX')) addSlug('systematic-debugging');
+    if (resolvedIntents.includes('PLANNING_SPEC') || needsClarification) addSlug('product-capability');
+    if (resolvedIntents.includes('BUG_FIX') || resolvedIntents.includes('DB_RLS_MIGRATION') || resolvedIntents.includes('API_INTEGRATION')) {
+        addSlug('module-regression');
+    }
+    if (resolvedIntents.includes('SECURITY_VAULT') || resolvedIntents.includes('PAYMENT_FINANCE')) {
+        addSlug('security-review');
+    }
+    if (!resolvedIntents.includes('AUDIT')) addSlug('verification-before-completion');
+
+    for (const item of scoredList) {
+        if (chosen.length >= cap) break;
+        if (!chosenSlugs.has(item.slug)) {
+            chosenSlugs.add(item.slug);
+            chosen.push(item);
+        }
+    }
+
+    const lines = chosen.map(item => {
+        const ont = SKILLS_ONTOLOGY[item.slug];
+        const idx = indexMetaBySlug.get(item.slug);
+        const rawDesc = (idx && idx.description && !String(idx.description).startsWith('<div'))
+            ? String(idx.description).slice(0, 320)
+            : (ont ? ont.why : (item.why || ''));
+        const triggers = (ont && Array.isArray(ont.stems)) ? ont.stems : item.stems;
+        const triggersHint = (Array.isArray(triggers) && triggers.length > 0)
+            ? ` [триггеры: ${triggers.slice(0, 8).join(', ')}]`
+            : '';
+        const title = (idx && idx.title) || (ont && ont.title) || item.title || item.slug;
+        return `- "${item.slug}": ${title} — ${rawDesc}${triggersHint}`;
+    });
+
+    for (const ext of installedExt) {
+        if (lines.length >= cap) break;
+        if (!chosenSlugs.has(ext.name)) {
+            chosenSlugs.add(ext.name);
+            lines.push(`- "${ext.name}": [Инструмент] ${ext.why}`);
+        }
+    }
+
+    return {
+        text: lines.join('\n'),
+        count: lines.length,
+        totalCount,
+        marketingIncluded: resolvedIntents.includes('MARKETING_GROWTH')
+    };
 }
 
 function parseAiOutput(raw, fallbackPrompt, project) {
@@ -3441,7 +3985,22 @@ function generateAiPrompt(params, callback) {
         }
     }
 
-    const allSkillsSummary = getAllSkillsSummary();
+    const userIntent = detectUserIntent(rawPrompt);
+    const lastAstTurn = (sessionContext && Array.isArray(sessionContext.recentTurns))
+        ? [...sessionContext.recentTurns].reverse().find(t => t.role === 'assistant')
+        : null;
+    const lastAstText = lastAstTurn ? lastAstTurn.text : '';
+    const intents = analyzeTaskIntent((rawPrompt + ' ' + (sessionGoal || '') + ' ' + lastAstText.slice(0, 400)).trim() || resolvedProject, resolvedProject);
+
+    const filteredSkills = getFilteredSkillsSummary({
+        rawPrompt,
+        sessionGoal,
+        lastResponse: lastAstText,
+        project: resolvedProject,
+        intents,
+        maxSkills: 30,
+        needsClarification: userIntent.needsClarification
+    });
     const mcpCatalogText = Object.entries(MCP_CATALOG).map(([name, m]) => `- "${name}": ${m.title} (${(m.tools || []).join(', ')}) — ${m.why}`).join('\n');
     const uninstalledExternal = EXTERNAL_CATALOG.filter(x => !isToolInstalled(x.name));
     const externalCatalogText = uninstalledExternal.length > 0
@@ -3454,7 +4013,6 @@ function generateAiPrompt(params, callback) {
         : '';
     const docsSection = docsSnippet ? `\n=== РЕЛЕВАНТНАЯ ДОКУМЕНТАЦИЯ ПРОЕКТА ===\n${docsSnippet}\n` : '';
 
-    const userIntent = detectUserIntent(rawPrompt);
     let intentInstruction = '';
     if (userIntent.isAuditOnly) {
         intentInstruction = `0. РЕЖИМ СИНТЕЗА: ТОЛЬКО АУДИТ / ПЛАН БЕЗ ИЗМЕНЕНИЯ КОДА (isAuditOnly = true):
@@ -3466,6 +4024,7 @@ function generateAiPrompt(params, callback) {
    - Пользователь подтверждает выполнение следующего шага, просит перепроверить или добить задачу ("${rawPrompt}").
    - КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО начинать задачу с нуля или останавливаться на «показать карту влияния и спросить, править ли»!
    - ТЫ ОБЯЗАН жестко привязать задачу к последнему ответу [Ассистент]: извлеки выбранный вариант/план, конкретные файлы, найденные ошибки и незавершенные пункты из реплики ассистента и включи их прямо в блоки # 2. КОНТЕКСТ и # 3. ЗАДАЧА.
+   - Анти-поддакивание (receiving-code-review): перед правкой по фидбеку пользователя проверь замечание по реальному коду; без пустого соглашательства («конечно, вы абсолютно правы») — если правка ломает инвариант/контракт, сначала приведи технические факты.
    - Если в текущем сообщении пользователя содержатся новые подробности, ограничения, роли или технические сущности — полностью сохрани и развей их в блоках # 1. РОЛЬ, # 2. КОНТЕКСТ и # 3. ЗАДАЧА.
    - Если пользователь ссылается на функционал из прошлых сессий — найди соответствующий коммит или прошлую сессию в КОНТЕКСТЕ ПРОЕКТА и зафиксируй конкретные модули в блоке # 2. КОНТЕКСТ.`;
     } else {
@@ -3476,9 +4035,19 @@ function generateAiPrompt(params, callback) {
    - Фокусируйся строго на сквозной реализации, проверке и деплое требований текущего запроса за один проход (без остановки посередине на согласование очевидных правок).`;
     }
 
+    if (userIntent.needsClarification && allVisualScreenshots.length === 0) {
+        intentInstruction += `\n   - РЕЖИМ НЕПОЛНОГО ТЗ (needsClarification = true — правила brainstorming + product-capability):
+     ЗАПРЕЩЕНО додумывать скрытые бизнес-правила (тарифы, права доступа, лимиты, схемы БД) за пользователя.
+     ОБЯЗАТЕЛЬНО добавь в блок # 3. ЗАДАЧА подсекцию «Открытые вопросы и инварианты»: отдели подтвержденные факты от допущений и зафиксируй 2–4 критичных вопроса, которые нужно уточнить перед необратимыми изменениями.`;
+    }
+
+    const bugFixPlanRule = intents.includes('BUG_FIX')
+        ? `\n   - ЖЕЛЕЗНОЕ ПРАВИЛО ДЕБАГА (systematic-debugging + agent-introspection-debugging): Phase 1 — ЗАПРЕЩЕНО править код до чтения полного traceback/логов, стабильного воспроизведения сбоя и определения корневой причины. Если 2 попытки фикса не меняют симптом — СТОП, зафиксируй состояние сбоя и сузь гипотезу вместо слепых повторов.`
+        : '';
+
     const step1Rule = userIntent.isAuditOnly
         ? `ШАГ 1: КАРТА ВЛИЯНИЯ И ПЛАН (READ-ONLY) — через codegraph/IMPORTED_BY/grep найди все места использования затрагиваемых модулей, покажи пользователю карту влияния и пошаговый план, и ОСТАНОВИСЬ до получения одобрения. Код не менять!`
-        : `ШАГ 1: КАРТА ВЛИЯНИЯ И ОРКЕСТРАТОР-ВОЛНЫ — через codegraph/IMPORTED_BY/grep найди всех импортёров затрагиваемых модулей. Для нетривиальных задач разбей реализацию на волны сабагентов: Wave 1 (БД и бэкенд-сервисы с транзакциями), Wave 2 (фронтенд-хуки, формы и инвалидация кэшей TanStack Query), Wave 3 (Ego-Browser живая проверка и деплой через /usr/local/bin/vtm-deploy). Внедри правки во всех затронутых местах за один проход, без остановки на согласование очевидных шагов!`;
+        : `ШАГ 1: КАРТА ВЛИЯНИЯ И ОРКЕСТРАТОР-ВОЛНЫ — через codegraph/IMPORTED_BY/grep найди всех импортёров затрагиваемых модулей (и проверь REGRESSION.md, если есть). Для нетривиальных задач разбей реализацию на волны сабагентов: Wave 1 (БД и бэкенд-сервисы с транзакциями), Wave 2 (фронтенд-хуки, формы и инвалидация кэшей TanStack Query), Wave 3 (Ego-Browser/Playwright живая проверка и деплой). Внедри правки во всех затронутых местах за один проход, без остановки на согласование очевидных шагов!${bugFixPlanRule}`;
 
     const wantsDeploy = /(?:деплой|задеплой|выкати|прод|production|deploy)/i.test(rawPrompt);
 
@@ -3486,11 +4055,13 @@ function generateAiPrompt(params, callback) {
         ? `6. ОГРАНИЧЕНИЯ (Ban-List) — 0 нейрослопа, без пустых вступлений; СТРОГИЙ READ-ONLY: запрещено редактировать файлы, делать коммиты и запускать деплой до прямого подтверждения плана пользователем.`
         : `6. ОГРАНИЧЕНИЯ (Ban-List) — 0 нейрослопа, без пустых вступлений, не ломать несвязанные файлы, не оставлять mock-заглушек; СТРОГО ПЕРЕИСПОЛЬЗУЙ существующие сервисы, хуки и UI-компоненты/модалки из блока СУЩЕСТВУЮЩИЕ КОМПОНЕНТЫ (категорически запрещено создавать новые формы, селекторы или модалки с нуля, если в проекте уже есть CreateItemModal, PartsTable, WorkItemsTable, InnAutocomplete и др. — ты ОБЯЗАН импортировать и переиспользовать их); перед правкой общей функции/API/схемы БД проверь всех импортёров (IMPORTED_BY / codegraph) и синхронно обнови вызывающий код; при жалобе «опять не работает» сначала сверься с автопамятью.`;
 
+    const verificationLoopGates = `Гейт верификации (verification-before-completion + verification-loop): запрещены заявления «исправлено/работает/готово» без свежего вывода команды (exit code 0) в этом же ходу; «баг исправлен» доказывается повторным прогоном исходного симптома -> PASS; контур проверки: Build -> Types (tsc --noEmit / pyright) -> Lint -> Tests & Downstream Regression (REGRESSION.md / IMPORTED_BY.md) -> Security grep (без зашитых ключей и забытого debug-вывода) -> git diff.`;
+
     const acceptanceRule = userIntent.isAuditOnly
         ? `7. КРИТЕРИИ ПРИЕМКИ (Result-First) — четкий разбор с точными путями файлов/строк, карта влияния и конкретный план работ, готовый к запуску после «да/делай».`
         : (wantsDeploy
-            ? `7. КРИТЕРИИ ПРИЕМКИ (Live Proof & Result-First) — прогон сборки/типов (tsc --noEmit / тесты), запуск /usr/local/bin/vtm-deploy (код возврата 0), проверка реальной фичи на живом URL (запрещен фиктивный curl /health -> 200). Для задач с UI/веб-интерфейсом: ОБЯЗАТЕЛЬНО сформулируй сценарий живой проверки через ego-browser (или playwright) с реальным переходом на страницу и проверкой console/network; живые логи и Result-First сдача.`
-            : `7. КРИТЕРИИ ПРИЕМКИ (Result-First & Local Proof) — обязательный прогон проверки типов (tsc --noEmit) и тестов/сборки без ошибок. ДЕПЛОЙ НА БОЕВОЙ СЕРВЕР НЕ ЗАПУСКАТЬ (пользователь не запрашивал деплой в этой итерации). Отдать понятный отчёт: что изменено, какие существующие компоненты переиспользованы и подтверждение прохождения tsc.`);
+            ? `7. КРИТЕРИИ ПРИЕМКИ (Live Proof & Result-First) — ${verificationLoopGates} Запуск /usr/local/bin/vtm-deploy (код возврата 0), проверка реальной фичи на живом URL (запрещен фиктивный curl /health -> 200). Для задач с UI/веб-интерфейсом: ОБЯЗАТЕЛЬНО сформулируй сценарий живой проверки через ego-browser (или playwright) с реальным переходом на страницу и проверкой console/network; живые логи и Result-First сдача.`
+            : `7. КРИТЕРИИ ПРИЕМКИ (Result-First & Local Proof) — ${verificationLoopGates} Обязательный прогон проверки типов (tsc --noEmit) и тестов/сборки без ошибок. ДЕПЛОЙ НА БОЕВОЙ СЕРВЕР НЕ ЗАПУСКАТЬ (пользователь не запрашивал деплой в этой итерации). Отдать понятный отчёт: что изменено, какие существующие компоненты переиспользованы и фактический вывод проверок.`);
 
     const visualScreenshotsSection = allVisualScreenshots.length > 0 ? `\n=== ПРИКРЕПЛЕННЫЕ СКРИНШОТЫ К ЗАДАЧЕ И СЕССИИ (${allVisualScreenshots.length} шт.) ===
 Пользователь приложил скриншоты (${allVisualScreenshots.length} шт.):
@@ -3531,12 +4102,14 @@ ${projectContext.pastSessions && projectContext.pastSessions.length > 0 ? projec
 ${projectContext && projectContext.memorySnippet ? `\n=== АВТОПАМЯТЬ ПРОЕКТА (история ВСЕХ сессий; папка .vibecodetm-memory/ уже есть в рабочей копии) ===\n${projectContext.memorySnippet}\n` : ''}
 ${projectContext && projectContext.capabilitiesSnippet ? `\n=== СУЩЕСТВУЮЩИЕ КОМПОНЕНТЫ И МОДЕЛИ (ЗАПРЕЩЕНО ПЕРЕПИСЫВАТЬ С НУЛЯ — ПЕРЕИСПОЛЬЗУЙ) ===\n${projectContext.capabilitiesSnippet}\n` : ''}
 ${projectContext && projectContext.blastRadiusSnippet ? `\n=== КАРТА ВЗАИМОСВЯЗЕЙ И ЗОНА ПОРАЖЕНИЯ (BLAST RADIUS) ===\n${projectContext.blastRadiusSnippet}\n` : ''}
+${projectContext && projectContext.domainGlossarySnippet ? `\n=== ДОМЕННЫЙ ГЛОССАРИЙ ПРОЕКТА (CONTEXT.md) ===\n${projectContext.domainGlossarySnippet}\n` : ''}
+${projectContext && projectContext.regressionLedgerSnippet ? `\n=== РЕЕСТР РЕГРЕССИЙ МОДУЛЕЙ (REGRESSION.md) ===\n${projectContext.regressionLedgerSnippet}\n` : ''}
 ${docsSection}
 ${visualScreenshotsSection}
 ${currentSessionSection}
 
-=== КАТАЛОГ ВСЕХ ДОСТУПНЫХ СКИЛЛОВ СИСТЕМЫ ===
-${allSkillsSummary}
+=== КАТАЛОГ РЕЛЕВАНТНЫХ СКИЛЛОВ (PRE-FILTERED TOP ${filteredSkills.count}/${filteredSkills.totalCount}) ===
+${filteredSkills.text}
 
 === АКТИВНЫЕ MCP-СЕРВЕРЫ ===
 ${mcpCatalogText}
@@ -3548,7 +4121,8 @@ ${externalCatalogText}
 ${intentInstruction}
 
 1. СЕМАНТИЧЕСКИЙ ПОДБОР СКИЛЛОВ (ПРИОРИТЕТ ПРЕДМЕТНЫМ СКИЛЛАМ):
-   - НЕ ограничивайся дежурными скиллами (live-path-execution, code-review, result-first). В каталоге выше 95+ специализированных скиллов — ОБЯЗАТЕЛЬНО выбирай узкопрофильные предметные скиллы под конкретный домен задачи (например: postgres-rls-multitenant для БД/миграций/RLS, print-a4-documents-ru для печатных форм/актов/счетов, webhook-chat-deduplication для MAX/TG/WhatsApp чатов и дублей сделок, data-vault-ops для секретов/ключей/токенов, api-connector-builder / api-design для интеграций, shadcn-21st / record-drawer-sheet / web-page-reviewer для UI, confirm-mechanics для денег/тарифов/расчетов).
+   - НЕ ограничивайся дежурными скиллами (live-path-execution, code-review, result-first). Выше подан отфильтрованный список топ-${filteredSkills.count} релевантных скиллов из ${filteredSkills.totalCount} — ОБЯЗАТЕЛЬНО выбирай узкопрофильные предметные скиллы под домен задачи (например: systematic-debugging для расследования багов, verification-before-completion для жесткого гейта приемки, product-capability для контракта фичи, module-regression для downstream-проверок, security-review для безопасности веб-API/auth/платежей, frontend-patterns / backend-patterns / e2e-testing для архитектуры и тестов, postgres-rls-multitenant для БД/RLS, print-a4-documents-ru для печатных форм, webhook-chat-deduplication для чатов/дублей, data-vault-ops для секретов, api-connector-builder / api-design для интеграций, shadcn-21st / record-drawer-sheet / web-page-reviewer для UI, confirm-mechanics для денег/тарифов).
+   - ${filteredSkills.marketingIncluded ? 'Режим MARKETING_GROWTH активен: можно выбирать маркетинговые/SEO/CRO скиллы при прямом совпадении с задачей.' : 'СТРОГО ЗАПРЕЩЕНО выбирать маркетинговые скиллы (product-marketing, cro, onboarding, copy-editing, site-architecture, programmatic-seo, seo-ai-visibility, analytics) для инженерных задач.'}
    - Подбирай 3–6 реально полезных скиллов (предметные скиллы первыми + 1 скилл верификации/ревью).
    - Оцени каждый скилл по релевантности и укажи четкую причину выбора.
 2. ВЫБОР MCP-ИНСТРУМЕНТОВ:
@@ -3896,16 +4470,20 @@ function recommendSkillsDirectAi(params, callback) {
 
 module.exports = {
     SKILLS_ONTOLOGY,
+    MARKETING_ONLY_SLUGS,
+    isMarketingSkillAllowed,
     MCP_CATALOG,
     EXTERNAL_CATALOG,
     normalizeUploadName,
     resolveUploadedFilesByName,
     getRecentUploads,
     isToolInstalled,
+    analyzeTaskIntent,
     detectUserIntent,
     searchProjectDocs,
     extractSearchKeywords,
     getAllSkillsSummary,
+    getFilteredSkillsSummary,
     getProjectContext,
     getSessionContext,
     matchMcpServers,

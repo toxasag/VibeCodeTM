@@ -480,15 +480,22 @@ fi
 # Idempotent MCP config merge (preserve any user-configured servers)
 node -e '
   const fs = require("fs");
+  const devtoolsArgs = ["--headless", "--isolated", "--no-usage-statistics", "--executablePath=/opt/citrolabs/ego-lite/ego", "--chromeArg=--no-sandbox"];
   try {
     const p = "/home/vibecodetm/.gemini/config/mcp_config.json";
     if (fs.existsSync(p)) {
       const cfg = JSON.parse(fs.readFileSync(p, "utf8"));
       cfg.mcpServers = cfg.mcpServers || {};
+      let changed = false;
       if (!cfg.mcpServers["vibecodetm-memory"]) {
         cfg.mcpServers["vibecodetm-memory"] = { command: "node", args: ["/opt/vibecodetm-server/memory-mcp.js"] };
-        fs.writeFileSync(p, JSON.stringify(cfg, null, 2) + "\n");
+        changed = true;
       }
+      if (!cfg.mcpServers["chrome-devtools"]) {
+        cfg.mcpServers["chrome-devtools"] = { command: "chrome-devtools-mcp", args: devtoolsArgs };
+        changed = true;
+      }
+      if (changed) fs.writeFileSync(p, JSON.stringify(cfg, null, 2) + "\n");
     }
   } catch {}
   try {
@@ -496,20 +503,32 @@ node -e '
     if (fs.existsSync(p)) {
       const cfg = JSON.parse(fs.readFileSync(p, "utf8"));
       cfg.mcpServers = cfg.mcpServers || {};
+      let changed = false;
       if (!cfg.mcpServers["vibecodetm-memory"]) {
         cfg.mcpServers["vibecodetm-memory"] = { type: "stdio", command: "node", args: ["/opt/vibecodetm-server/memory-mcp.js"], env: {} };
-        fs.writeFileSync(p, JSON.stringify(cfg, null, 2) + "\n");
+        changed = true;
       }
+      if (!cfg.mcpServers["chrome-devtools"]) {
+        cfg.mcpServers["chrome-devtools"] = { type: "stdio", command: "chrome-devtools-mcp", args: devtoolsArgs, env: {} };
+        changed = true;
+      }
+      if (changed) fs.writeFileSync(p, JSON.stringify(cfg, null, 2) + "\n");
     }
   } catch {}
   try {
     const p = "/home/vibecodetm/.codex/config.toml";
     if (fs.existsSync(p)) {
       let txt = fs.readFileSync(p, "utf8");
+      let changed = false;
       if (!txt.includes("[mcp_servers.vibecodetm-memory]")) {
         txt += (txt.endsWith("\n") ? "" : "\n") + "\n[mcp_servers.vibecodetm-memory]\ncommand = \"node\"\nargs = [\"/opt/vibecodetm-server/memory-mcp.js\"]\n";
-        fs.writeFileSync(p, txt);
+        changed = true;
       }
+      if (!txt.includes("[mcp_servers.chrome-devtools]")) {
+        txt += (txt.endsWith("\n") ? "" : "\n") + "\n[mcp_servers.chrome-devtools]\ncommand = \"chrome-devtools-mcp\"\nargs = " + JSON.stringify(devtoolsArgs) + "\n";
+        changed = true;
+      }
+      if (changed) fs.writeFileSync(p, txt);
     }
   } catch {}
 ' || true

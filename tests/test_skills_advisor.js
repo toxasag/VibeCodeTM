@@ -40,6 +40,14 @@ const TIER3_SLUGS = [
   'analytics',
 ];
 
+const GOOGLE_DESIGN_SLUGS = [
+  'gemini-frontend-design',
+  'extract-design-md',
+  'modern-web-guidance',
+  'a11y-debugging',
+  'gemini-api-cli',
+];
+
 let passed = 0;
 function check(name, fn) {
   fn();
@@ -47,15 +55,20 @@ function check(name, fn) {
 }
 
 // 1. Disk presence & ontology registration
-check('All 17 Tier 2 and 8 Tier 3 skills exist on disk and in SKILLS_ONTOLOGY', () => {
+check('All 17 Tier 2, 8 Tier 3, and 5 Google design/visual skills exist on disk and in SKILLS_ONTOLOGY', () => {
   assert.strictEqual(TIER2_SLUGS.length, 17);
   assert.strictEqual(TIER3_SLUGS.length, 8);
-  for (const slug of [...TIER2_SLUGS, ...TIER3_SLUGS]) {
+  assert.strictEqual(GOOGLE_DESIGN_SLUGS.length, 5);
+  for (const slug of [...TIER2_SLUGS, ...TIER3_SLUGS, ...GOOGLE_DESIGN_SLUGS]) {
     const mdPath = path.join(SKILLS_DIR, slug, 'SKILL.md');
     assert.ok(fs.existsSync(mdPath), `Missing SKILL.md for ${slug}`);
     assert.ok(fs.statSync(mdPath).size > 100, `Empty SKILL.md for ${slug}`);
     assert.ok(advisor.SKILLS_ONTOLOGY[slug], `Missing SKILLS_ONTOLOGY entry for ${slug}`);
   }
+  const nanoRef = path.join(SKILLS_DIR, 'gemini-api-cli', 'references', 'nano-banana-prompting.md');
+  assert.ok(fs.existsSync(nanoRef) && fs.statSync(nanoRef).size > 500, 'Missing Nano Banana prompting guide reference');
+  const glassEx = path.join(SKILLS_DIR, 'extract-design-md', 'examples', 'atmospheric-glass-DESIGN.md');
+  assert.ok(fs.existsSync(glassEx) && fs.statSync(glassEx).size > 500, 'Missing atmospheric-glass DESIGN.md example');
   for (const slug of TIER3_SLUGS) {
     assert.ok(advisor.MARKETING_ONLY_SLUGS.has(slug), `${slug} must be in MARKETING_ONLY_SLUGS`);
   }
@@ -227,4 +240,38 @@ check('buildSeniorPrompt embeds systematic-debugging and verification-before-com
   assert.ok(promptText.includes('повторного прогона исходного симптома'), 'Missing bug reproduction proof rule');
 });
 
-console.log(`ALL EVAL CHECKS PASSED (${passed}/${passed} groups, 25 new skills + marketing gate + Tier 1 mechanics verified)`);
+// 9. Google Design Stack + chrome-devtools MCP + Nano Banana surfacing
+check('Google Design Stack skills and chrome-devtools MCP match on UI/a11y/visual prompts', () => {
+  const designCases = [
+    ['Сделай стильный лендинг без слопа с четким hero и типографикой', 'gemini-frontend-design'],
+    ['Извлеки дизайн-систему в DESIGN.md из этого сайта и проверь токены', 'extract-design-md'],
+    ['Переделай верстку на современный CSS с @container, clamp и :has без legacy-костылей', 'modern-web-guidance'],
+    ['Проверь мобильный a11y в Lighthouse, accessibility tree и tap targets', 'a11y-debugging'],
+    ['Сгенерируй hero картинку через Nano Banana для лендинга', 'gemini-api-cli'],
+  ];
+
+  for (const [prompt, expected] of designCases) {
+    const rec = advisor.recommendSkills({ prompt });
+    const recSlugs = new Set();
+    for (const r of rec.recommendations) {
+      for (const s of r.skillsList || []) recSlugs.add(s);
+    }
+    assert.ok(
+      recSlugs.has(expected),
+      `Expected Google Design skill "${expected}" for prompt "${prompt}", got [${[...recSlugs].join(', ')}]`
+    );
+  }
+
+  assert.ok(advisor.MCP_CATALOG['chrome-devtools'], 'chrome-devtools must exist in MCP_CATALOG');
+  const uiFiltered = advisor.getFilteredSkillsSummary({
+    rawPrompt: 'Сделай стильный сайт с современной адаптивной версткой и проверь a11y в lighthouse на 390x844',
+    maxSkills: 30,
+  });
+  assert.ok(uiFiltered.count <= 30, `Expected <=30 filtered skills, got ${uiFiltered.count}`);
+  assert.strictEqual(uiFiltered.marketingIncluded, false, 'UI dev prompt must not include marketing skills');
+  assert.ok(uiFiltered.text.includes('"gemini-frontend-design":'), 'Missing gemini-frontend-design anchor in UI pre-filter');
+  assert.ok(uiFiltered.text.includes('"modern-web-guidance":'), 'Missing modern-web-guidance anchor in UI pre-filter');
+  assert.ok(uiFiltered.text.includes('"a11y-debugging":'), 'Missing a11y-debugging anchor in UI pre-filter');
+});
+
+console.log(`ALL EVAL CHECKS PASSED (${passed}/${passed} groups, 25+5 skills + Google Design Stack + marketing gate + Tier 1 mechanics verified)`);

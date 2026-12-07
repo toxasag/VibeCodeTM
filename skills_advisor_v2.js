@@ -1907,6 +1907,65 @@ const SKILLS_ONTOLOGY = {
       "Настрой сценарий прохода по UI и запиши проверенное видео без рывков и ошибок консоли."
     ]
   },
+  "gemini-frontend-design": {
+    "title": "Gemini Frontend Design (Стильные сайты без слопа)",
+    "icon": "🎨",
+    "category": "design",
+    "stems": ["gemini-frontend-design", "стильн сайт", "современн дизайн", "лендинг", "редизайн", "hero", "типографик", "палитр", "без слопа", "анти-слоп", "интерфейс сайт", "визуальн направл"],
+    "why": "Задает цельное визуальное направление: 3 размера body-текста, отказ от бежевого/неонового слопа, eyebrows и декоративных бейджей, компактная навигация и full-page проверка.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/gemini-frontend-design/SKILL.md через view_file.",
+      "Зафиксируй визуальное направление, 3 размера body-типографики, цельную палитру (или DESIGN.md) и формат первого экрана.",
+      "После верстки сделай full-page визуальную проверку на desktop и mobile."
+    ]
+  },
+  "extract-design-md": {
+    "title": "Дизайн-система и токены (DESIGN.md)",
+    "icon": "📐",
+    "category": "design",
+    "stems": ["design.md", "extract-design-md", "дизайн-систем", "извлеч дизайн", "вытащи токен", "дизайн токен", "аудит стил", "контракт дизайн", "design.md lint"],
+    "why": "Извлекает и фиксирует машиночитаемую дизайн-систему DESIGN.md (токены цветов, типографики, отступов и компонентов) из кода или живого URL для проверки через @google/design.md lint.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/extract-design-md/SKILL.md через view_file.",
+      "Собери или обнови DESIGN.md на основе исходников/референса (эталон: examples/atmospheric-glass-DESIGN.md).",
+      "Проверь токены и WCAG-контраст через npx @google/design.md lint DESIGN.md."
+    ]
+  },
+  "modern-web-guidance": {
+    "title": "Современная верстка и Web Platform (Chrome/MDN)",
+    "icon": "🌐",
+    "category": "frontend",
+    "stems": ["modern-web-guidance", "css", "верстк", "container", "clamp", "legacy-scan", "fluid scaling", "адаптив", "мобильн", "popover", "top-layer"],
+    "why": "Официальные паттерны Chrome/Edge/Firefox/MDN: @container, clamp(), :has(), top-layer диалоги, overflow-clipping без костылей и аудит legacy-паттернов через legacy-scan.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/modern-web-guidance/SKILL.md через view_file.",
+      "Используй современные нативные CSS/HTML API (@container, clamp, :has, top-layer) вместо устаревших JS-костылей.",
+      "При аудите или рефакторинге существующего кода прогони npx modern-web-guidance@latest legacy-scan ."
+    ]
+  },
+  "a11y-debugging": {
+    "title": "Доступность, Lighthouse и Tap Targets (A11y Debugging)",
+    "icon": "♿",
+    "category": "testing",
+    "stems": ["a11y-debugging", "a11y", "lighthouse", "accessibility tree", "доступност", "тач-таргет", "tap target", "фокус клавиатур", "контраст wcag", "chrome-devtools", "аудит верстк", "мобильн аудит"],
+    "why": "Аудит верстки через Chrome DevTools MCP: Lighthouse (accessibility/best-practices), Accessibility Tree (take_snapshot), проверка фокуса, контраста и размеров тач-таргетов.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/a11y-debugging/SKILL.md через view_file.",
+      "Запусти lighthouse_audit (mode=navigation) и take_snapshot через chrome-devtools MCP для проверки A11y Tree.",
+      "Проверь tap targets (>=44px), контраст и отсутствие горизонтального скролла на 390x844 и 1280x800."
+    ]
+  },
+  "gemini-api-cli": {
+    "title": "Gemini API & Nano Banana Visuals (CLI)",
+    "icon": "🍌",
+    "category": "design",
+    "stems": ["gemini-api", "nano banana", "сгенерируй картинк", "генерац изображен", "hero картинк", "иллюстрац для сайт", "tts", "озвучк", "транскрибац", "deep research"],
+    "why": "Генерация и правка hero-баннеров/иллюстраций через Nano Banana (gemini-api image) по 5 фреймворкам позитивного промптинга, а также TTS, видео, транскрибация и Deep Research.",
+    "actionSteps": [
+      "Открой и прочитай ~/.gemini/config/skills/gemini-api-cli/SKILL.md и references/nano-banana-prompting.md через view_file.",
+      "Сформулируй позитивный промпт по формуле [Subject]+[Action]+[Location]+[Camera/Lighting]+[Materiality/Style] и сгенерируй ассет строго в папку проекта (--out ./assets/...)."
+    ]
+  },
 
   // === TIER 3: Marketing & Growth Skills (Strictly Gated by MARKETING_GROWTH) ===
   "product-marketing": {
@@ -2185,6 +2244,14 @@ const MCP_CATALOG = {
         "tools": ["resolve-library-id", "query-docs"],
         "stems": ["context7", "документац", "свеж api", "верси библиотек", "next.js", "prisma", "drizzle", "tailwind", "react"],
         "why": "Подтягивает актуальную документацию библиотек и фреймворков вместо устаревших знаний модели."
+    },
+    "chrome-devtools": {
+        "name": "chrome-devtools",
+        "title": "Chrome DevTools MCP (Lighthouse, A11y Tree & Live Debug)",
+        "icon": "🔧",
+        "tools": ["list_pages", "new_page", "navigate_page", "take_snapshot", "take_screenshot", "lighthouse_audit", "evaluate_script", "list_console_messages", "list_network_requests"],
+        "stems": ["chrome-devtools", "lighthouse", "a11y", "доступност", "контраст", "tap target", "верстк", "адаптив", "мобильн", "дебаг браузер", "accessibility tree", "devtools"],
+        "why": "Живой аудит через Chrome DevTools: Lighthouse (a11y/perf), Accessibility Tree, проверка контраста, tap targets, консоли, сети и мобильной верстки."
     }
 };
 
@@ -2227,10 +2294,15 @@ function matchMcpServers(text, intents = [], project = '') {
         if (intents.includes('UI_DESIGN')) {
             if (name === 'inspo') score += 45;
             if (name === 'playwright') score += 35;
+            if (name === 'chrome-devtools') score += 40;
         }
         if (intents.includes('WIDGET_CHAT') || intents.includes('UI_MODAL_FORM') || intents.includes('VERIFY_TEST')) {
             if (name === 'playwright') score += 55;
+            if (name === 'chrome-devtools') score += (intents.includes('VERIFY_TEST') ? 50 : 35);
             if (name === 'codegraph') score += 35;
+        }
+        if (intents.includes('BUG_FIX') && name === 'chrome-devtools' && /верстк|css|ui|браузер|консол|мобил|a11y|доступн|рендер|элемент|кнопк|форм/i.test(pText)) {
+            score += 30;
         }
         if (intents.includes('SEARCH_SCRAPING')) {
             if (name === 'playwright') score += 45;
@@ -2581,12 +2653,18 @@ function scoreCatalogSkills({ rawPrompt = '', sessionGoal = '', lastResponse = '
             if (slug === 'postgres-rls-multitenant' || slug === 'print-a4-documents-ru') intentBoost += 25;
         }
         if (resolvedIntents.includes('UI_DESIGN')) {
+            if (slug === 'gemini-frontend-design') intentBoost += 60;
+            if (slug === 'modern-web-guidance') intentBoost += (/css|верстк|@container|container|clamp\(|:has\(|popover|top-layer|адаптив|мобильн|legacy-scan/i.test(pText) ? 65 : 45);
+            if (slug === 'extract-design-md') intentBoost += (/design\.md|дизайн-систем|токен|извлеч|референс|единый стил/i.test(pText) ? 55 : 20);
+            if (slug === 'a11y-debugging') intentBoost += (/a11y|доступн|lighthouse|контраст|мобильн|адаптив|тач|фокус/i.test(pText) ? 55 : 20);
             if (slug === 'hallmark' || slug === 'taste-skill' || slug === 'ui-ux-pro-max' || slug === 'apple-ui-designer' || slug === 'shadcn-21st') intentBoost += 45;
             if (slug === 'frontend-patterns') intentBoost += (/react|next|хук|state|zustand|tanstack|рендер/.test(pText) ? 55 : 30);
             if (slug === 'web-page-reviewer' || slug === 'compare-screenshots') intentBoost += 35;
             if (slug === '10k-checklist' || slug === 'aura-cyrillic-google-fonts') intentBoost += 25;
         }
         if (resolvedIntents.includes('REFERENCE_CLONE')) {
+            if (slug === 'extract-design-md') intentBoost += 65;
+            if (slug === 'gemini-frontend-design') intentBoost += 50;
             if (slug === 'craft-anything' || slug === 'replica-recon' || slug === 'replica-build' || slug === 'reference-clone' || slug === 'hallmark' || slug === 'reanimate') intentBoost += 65;
             if (slug === 'codex-web-kit' || slug === 'compare-screenshots') intentBoost += 40;
         }
@@ -2628,6 +2706,8 @@ function scoreCatalogSkills({ rawPrompt = '', sessionGoal = '', lastResponse = '
             if (slug === 'scenario-testing') intentBoost += 35;
         }
         if (resolvedIntents.includes('VERIFY_TEST')) {
+            if (slug === 'a11y-debugging') intentBoost += (/a11y|доступн|lighthouse|контраст|мобильн|адаптив|верстк/i.test(pText) ? 55 : 20);
+            if (slug === 'modern-web-guidance' && /верстк|css|адаптив|мобильн/i.test(pText)) intentBoost += 30;
             if (slug === 'verification-before-completion' || slug === 'e2e-testing') intentBoost += 55;
             if (slug === 'web-page-reviewer' || slug === 'scenario-testing' || slug === 'replica-test') intentBoost += 45;
             if (slug === 'module-regression' || slug === 'live-path-execution') intentBoost += 35;
@@ -2647,6 +2727,9 @@ function scoreCatalogSkills({ rawPrompt = '', sessionGoal = '', lastResponse = '
         }
         if (resolvedIntents.includes('UI_DEMO')) {
             if (slug === 'ui-demo') intentBoost += 80;
+        }
+        if (slug === 'gemini-api-cli' && /nano[\s-]?banana|сгенерируй\s+картинк|генерац[а-я]*\s+изображен|hero[\s-]?(?:image|визуал|иллюстрац)|gemini-api/i.test(pText)) {
+            intentBoost += 75;
         }
         if (slug === 'documentation-lookup' && /документац|context7|свеж.*верс|актуальн.*api/.test(pText)) {
             intentBoost += 55;
@@ -2893,6 +2976,13 @@ const EXTERNAL_CATALOG = [
         repo: "https://github.com/upstash/context7",
         keywords: ["context7", "актуальная документация", "документация библиотек", "свежий api", "documentation-lookup"],
         why: "MCP-сервер живой документации библиотек и фреймворков (Next.js, React, Drizzle, Tailwind и др.) против галлюцинаций устаревших API."
+    },
+    {
+        name: "chrome-devtools",
+        type: "mcp",
+        repo: "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+        keywords: ["chrome-devtools", "lighthouse", "a11y", "accessibility tree", "аудит доступности", "devtools mcp"],
+        why: "Официальный Chrome DevTools MCP для Lighthouse, Accessibility Tree, проверки мобильного адаптива, контраста и консоли."
     }
 ];
 
@@ -2903,6 +2993,17 @@ function isToolInstalled(slug) {
 
     // 1. Direct ontology check
     if (SKILLS_ONTOLOGY[cleanSlug]) return true;
+
+    // 1b. Installed MCP servers check (e.g. chrome-devtools, context7)
+    try {
+        const mcpCfgPath = '/home/vibecodetm/.gemini/config/mcp_config.json';
+        if (fs.existsSync(mcpCfgPath)) {
+            const cfg = JSON.parse(fs.readFileSync(mcpCfgPath, 'utf8'));
+            if (cfg && cfg.mcpServers && Object.prototype.hasOwnProperty.call(cfg.mcpServers, cleanSlug)) {
+                return true;
+            }
+        }
+    } catch(e) {}
 
     // 2. Direct filesystem check on disk
     const userPath = path.join('/home/vibecodetm/.gemini/config/skills', cleanSlug, 'SKILL.md');
@@ -3470,6 +3571,11 @@ function getProjectContext(projectName, currentSessionId = '', rawPrompt = '') {
         path.join(projDir, 'docs', 'REGRESSION.md'),
         path.join(projDir, '.vibecodetm-memory', 'REGRESSION.md')
     ], 1500);
+    const designSystemSnippet = readFirstOptionalDoc([
+        path.join(projDir, 'DESIGN.md'),
+        path.join(projDir, 'docs', 'DESIGN.md'),
+        path.join(projDir, '.vibecodetm-memory', 'DESIGN.md')
+    ], 2500);
 
     return {
         name: cleanName,
@@ -3482,7 +3588,8 @@ function getProjectContext(projectName, currentSessionId = '', rawPrompt = '') {
         capabilitiesSnippet: capabilitiesSnippet,
         blastRadiusSnippet: blastRadiusSnippet,
         domainGlossarySnippet: domainGlossarySnippet,
-        regressionLedgerSnippet: regressionLedgerSnippet
+        regressionLedgerSnippet: regressionLedgerSnippet,
+        designSystemSnippet: designSystemSnippet
     };
 }
 
@@ -3675,6 +3782,13 @@ function getFilteredSkillsSummary({ rawPrompt = '', sessionGoal = '', lastRespon
 
     // Guarantee core discipline anchors for the detected intents
     if (resolvedIntents.includes('BUG_FIX')) addSlug('systematic-debugging');
+    if (resolvedIntents.includes('UI_DESIGN') || resolvedIntents.includes('REFERENCE_CLONE')) {
+        addSlug('gemini-frontend-design');
+        addSlug('modern-web-guidance');
+        if (/a11y|доступн|lighthouse|контраст|мобильн|адаптив|провер|верифиц/i.test(cleanPrompt)) {
+            addSlug('a11y-debugging');
+        }
+    }
     if (resolvedIntents.includes('PLANNING_SPEC') || needsClarification) addSlug('product-capability');
     if (resolvedIntents.includes('BUG_FIX') || resolvedIntents.includes('DB_RLS_MIGRATION') || resolvedIntents.includes('API_INTEGRATION')) {
         addSlug('module-regression');
@@ -4045,9 +4159,19 @@ function generateAiPrompt(params, callback) {
         ? `\n   - ЖЕЛЕЗНОЕ ПРАВИЛО ДЕБАГА (systematic-debugging + agent-introspection-debugging): Phase 1 — ЗАПРЕЩЕНО править код до чтения полного traceback/логов, стабильного воспроизведения сбоя и определения корневой причины. Если 2 попытки фикса не меняют симптом — СТОП, зафиксируй состояние сбоя и сузь гипотезу вместо слепых повторов.`
         : '';
 
+    const isUiTask = intents.includes('UI_DESIGN') || intents.includes('REFERENCE_CLONE');
+    if (isUiTask) {
+        const hasDesignMd = Boolean(projectContext && projectContext.designSystemSnippet);
+        intentInstruction += `\n   - ДИЗАЙН И ВЕРСТКА (gemini-frontend-design + modern-web-guidance + enhance-prompt):
+     ${hasDesignMd
+       ? 'В проекте найден DESIGN.md (дан ниже) — СТРОГО соблюдай его токены (цвета, шрифты, отступы, компоненты) и проверь их через `npx @google/design.md lint DESIGN.md`.'
+       : 'DESIGN.md в проекте не найден: для сохранения единого стиля на нескольких экранах предложи или извлеки дизайн-систему через `extract-design-md` в DESIGN.md.'}
+     Разверни размытые UI-слова («шапка», «кнопка», «форма») в конкретные секции и состояния (hover/focus/disabled/empty/error), брейкпоинты (mobile 390x844 + desktop 1280x800), современный CSS (@container, clamp(), :has(), top-layer без legacy-костылей), строгую дисциплину 3 размеров body-текста, 16px инпуты на mobile и tap targets >=44px. Запрещен бежевый/неоновый AI-слоп, декоративные eyebrows/чипсы и фейковая нумерация. Если нужны кастомные hero-картинки/иллюстрации — используй gemini-api image по фреймворкам Nano Banana (references/nano-banana-prompting.md).`;
+    }
+
     const step1Rule = userIntent.isAuditOnly
         ? `ШАГ 1: КАРТА ВЛИЯНИЯ И ПЛАН (READ-ONLY) — через codegraph/IMPORTED_BY/grep найди все места использования затрагиваемых модулей, покажи пользователю карту влияния и пошаговый план, и ОСТАНОВИСЬ до получения одобрения. Код не менять!`
-        : `ШАГ 1: КАРТА ВЛИЯНИЯ И ОРКЕСТРАТОР-ВОЛНЫ — через codegraph/IMPORTED_BY/grep найди всех импортёров затрагиваемых модулей (и проверь REGRESSION.md, если есть). Для нетривиальных задач разбей реализацию на волны сабагентов: Wave 1 (БД и бэкенд-сервисы с транзакциями), Wave 2 (фронтенд-хуки, формы и инвалидация кэшей TanStack Query), Wave 3 (Ego-Browser/Playwright живая проверка и деплой). Внедри правки во всех затронутых местах за один проход, без остановки на согласование очевидных шагов!${bugFixPlanRule}`;
+        : `ШАГ 1: КАРТА ВЛИЯНИЯ И ОРКЕСТРАТОР-ВОЛНЫ — через codegraph/IMPORTED_BY/grep найди всех импортёров затрагиваемых модулей (и проверь REGRESSION.md, если есть). Для нетривиальных задач разбей реализацию на волны сабагентов: Wave 1 (БД и бэкенд-сервисы с транзакциями), Wave 2 (фронтенд-хуки, формы и инвалидация кэшей TanStack Query), Wave 3 (Ego-Browser/Playwright/Chrome DevTools живая проверка и деплой). Внедри правки во всех затронутых местах за один проход, без остановки на согласование очевидных шагов!${bugFixPlanRule}`;
 
     const wantsDeploy = /(?:деплой|задеплой|выкати|прод|production|deploy)/i.test(rawPrompt);
 
@@ -4055,7 +4179,11 @@ function generateAiPrompt(params, callback) {
         ? `6. ОГРАНИЧЕНИЯ (Ban-List) — 0 нейрослопа, без пустых вступлений; СТРОГИЙ READ-ONLY: запрещено редактировать файлы, делать коммиты и запускать деплой до прямого подтверждения плана пользователем.`
         : `6. ОГРАНИЧЕНИЯ (Ban-List) — 0 нейрослопа, без пустых вступлений, не ломать несвязанные файлы, не оставлять mock-заглушек; СТРОГО ПЕРЕИСПОЛЬЗУЙ существующие сервисы, хуки и UI-компоненты/модалки из блока СУЩЕСТВУЮЩИЕ КОМПОНЕНТЫ (категорически запрещено создавать новые формы, селекторы или модалки с нуля, если в проекте уже есть CreateItemModal, PartsTable, WorkItemsTable, InnAutocomplete и др. — ты ОБЯЗАН импортировать и переиспользовать их); перед правкой общей функции/API/схемы БД проверь всех импортёров (IMPORTED_BY / codegraph) и синхронно обнови вызывающий код; при жалобе «опять не работает» сначала сверься с автопамятью.`;
 
-    const verificationLoopGates = `Гейт верификации (verification-before-completion + verification-loop): запрещены заявления «исправлено/работает/готово» без свежего вывода команды (exit code 0) в этом же ходу; «баг исправлен» доказывается повторным прогоном исходного симптома -> PASS; контур проверки: Build -> Types (tsc --noEmit / pyright) -> Lint -> Tests & Downstream Regression (REGRESSION.md / IMPORTED_BY.md) -> Security grep (без зашитых ключей и забытого debug-вывода) -> git diff.`;
+    const uiVerifyGate = isUiTask
+        ? ` UI/A11y-гейт: ${projectContext && projectContext.designSystemSnippet ? 'прогнать npx @google/design.md lint DESIGN.md, ' : ''}проверить через chrome-devtools MCP (lighthouse_audit + take_snapshot A11y Tree + take_screenshot) мобильный 390x844 и десктоп 1280x800 (0 horizontal overflow, tap targets >=44px).`
+        : '';
+
+    const verificationLoopGates = `Гейт верификации (verification-before-completion + verification-loop): запрещены заявления «исправлено/работает/готово» без свежего вывода команды (exit code 0) в этом же ходу; «баг исправлен» доказывается повторным прогоном исходного симптома -> PASS; контур проверки: Build -> Types (tsc --noEmit / pyright) -> Lint -> Tests & Downstream Regression (REGRESSION.md / IMPORTED_BY.md) -> Security grep (без зашитых ключей и забытого debug-вывода) -> git diff.${uiVerifyGate}`;
 
     const acceptanceRule = userIntent.isAuditOnly
         ? `7. КРИТЕРИИ ПРИЕМКИ (Result-First) — четкий разбор с точными путями файлов/строк, карта влияния и конкретный план работ, готовый к запуску после «да/делай».`
@@ -4104,6 +4232,7 @@ ${projectContext && projectContext.capabilitiesSnippet ? `\n=== СУЩЕСТВУ
 ${projectContext && projectContext.blastRadiusSnippet ? `\n=== КАРТА ВЗАИМОСВЯЗЕЙ И ЗОНА ПОРАЖЕНИЯ (BLAST RADIUS) ===\n${projectContext.blastRadiusSnippet}\n` : ''}
 ${projectContext && projectContext.domainGlossarySnippet ? `\n=== ДОМЕННЫЙ ГЛОССАРИЙ ПРОЕКТА (CONTEXT.md) ===\n${projectContext.domainGlossarySnippet}\n` : ''}
 ${projectContext && projectContext.regressionLedgerSnippet ? `\n=== РЕЕСТР РЕГРЕССИЙ МОДУЛЕЙ (REGRESSION.md) ===\n${projectContext.regressionLedgerSnippet}\n` : ''}
+${projectContext && projectContext.designSystemSnippet ? `\n=== ДИЗАЙН-СИСТЕМА ПРОЕКТА (DESIGN.md — ОБЯЗАТЕЛЬНЫЕ ТОКЕНЫ И ПРАВИЛА) ===\n${projectContext.designSystemSnippet}\n` : ''}
 ${docsSection}
 ${visualScreenshotsSection}
 ${currentSessionSection}
@@ -4121,12 +4250,12 @@ ${externalCatalogText}
 ${intentInstruction}
 
 1. СЕМАНТИЧЕСКИЙ ПОДБОР СКИЛЛОВ (ПРИОРИТЕТ ПРЕДМЕТНЫМ СКИЛЛАМ):
-   - НЕ ограничивайся дежурными скиллами (live-path-execution, code-review, result-first). Выше подан отфильтрованный список топ-${filteredSkills.count} релевантных скиллов из ${filteredSkills.totalCount} — ОБЯЗАТЕЛЬНО выбирай узкопрофильные предметные скиллы под домен задачи (например: systematic-debugging для расследования багов, verification-before-completion для жесткого гейта приемки, product-capability для контракта фичи, module-regression для downstream-проверок, security-review для безопасности веб-API/auth/платежей, frontend-patterns / backend-patterns / e2e-testing для архитектуры и тестов, postgres-rls-multitenant для БД/RLS, print-a4-documents-ru для печатных форм, webhook-chat-deduplication для чатов/дублей, data-vault-ops для секретов, api-connector-builder / api-design для интеграций, shadcn-21st / record-drawer-sheet / web-page-reviewer для UI, confirm-mechanics для денег/тарифов).
+   - НЕ ограничивайся дежурными скиллами (live-path-execution, code-review, result-first). Выше подан отфильтрованный список топ-${filteredSkills.count} релевантных скиллов из ${filteredSkills.totalCount} — ОБЯЗАТЕЛЬНО выбирай узкопрофильные предметные скиллы под домен задачи (например: gemini-frontend-design / modern-web-guidance / extract-design-md / a11y-debugging / gemini-api-cli для стильных сайтов, современной CSS-верстки, DESIGN.md, доступности и генерации визуала; systematic-debugging для расследования багов, verification-before-completion для жесткого гейта приемки, product-capability для контракта фичи, module-regression для downstream-проверок, security-review для безопасности веб-API/auth/платежей, frontend-patterns / backend-patterns / e2e-testing для архитектуры и тестов, postgres-rls-multitenant для БД/RLS, print-a4-documents-ru для печатных форм, webhook-chat-deduplication для чатов/дублей, data-vault-ops для секретов, api-connector-builder / api-design для интеграций, shadcn-21st / record-drawer-sheet / web-page-reviewer для UI, confirm-mechanics для денег/тарифов).
    - ${filteredSkills.marketingIncluded ? 'Режим MARKETING_GROWTH активен: можно выбирать маркетинговые/SEO/CRO скиллы при прямом совпадении с задачей.' : 'СТРОГО ЗАПРЕЩЕНО выбирать маркетинговые скиллы (product-marketing, cro, onboarding, copy-editing, site-architecture, programmatic-seo, seo-ai-visibility, analytics) для инженерных задач.'}
    - Подбирай 3–6 реально полезных скиллов (предметные скиллы первыми + 1 скилл верификации/ревью).
    - Оцени каждый скилл по релевантности и укажи четкую причину выбора.
 2. ВЫБОР MCP-ИНСТРУМЕНТОВ:
-   - Выбери подходящие MCP (vibecodetm-memory для поиска прошлых сессий и карты импортов, codegraph для ссылок по коду, playwright для проверки интерфейса, stealth-browser для обхода капч/Cloudflare, fetch для REST/Docs, inspo для дизайна).
+   - Выбери подходящие MCP (vibecodetm-memory для поиска прошлых сессий и карты импортов, codegraph для ссылок по коду, chrome-devtools для Lighthouse/A11y Tree/мобильного аудита/консоли, playwright для проверки интерфейса и E2E, stealth-browser для обхода капч/Cloudflare, fetch для REST/Docs, inspo для дизайна).
 3. GAP-АНАЛИЗ (НЕДОСТАЮЩИЕ ИНСТРУМЕНТЫ):
    - Если для задачи в локальной системе не хватает специфичного инструмента (парсинг, SEO, реверс лендинга, внешние API) — укажи его в "missingTools" со ссылкой на GitHub и обоснованием.
 4. СТРУКТУРА СИНТЕЗИРОВАННОГО ПРОМПТА (META-PROMPT ARCHITECTURE):

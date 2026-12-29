@@ -177,6 +177,22 @@
         opacity: 1;
         transform: translateY(0) scale(1);
       }
+      .vtm-toast.vtm-toast-error {
+        border-color: rgba(239, 68, 68, 0.45);
+        max-width: 440px;
+        white-space: normal;
+        line-height: 1.4;
+        align-items: flex-start;
+      }
+      :root.dark .vtm-toast.vtm-toast-error,
+      html.dark .vtm-toast.vtm-toast-error,
+      .dark .vtm-toast.vtm-toast-error {
+        border-color: rgba(248, 113, 113, 0.45);
+      }
+      .vtm-toast.vtm-toast-error svg {
+        stroke: #ef4444;
+        margin-top: 2px;
+      }
 
       /* =========================================================================
          2. QUEUE & SESSION ACTION BUTTONS
@@ -830,7 +846,7 @@
   }
 
   // --- TOAST HELPER ---
-  function showToast(message, type = "success") {
+  function showToast(message, type = "success", durationMs = 3200) {
     let container = document.getElementById("vtm-toast-container");
     if (!container) {
       container = document.createElement("div");
@@ -840,8 +856,11 @@
     }
 
     const toast = document.createElement("div");
-    toast.className = "vtm-toast";
-    toast.innerHTML = (type === "success" ? CHECK_SVG : ALERT_SVG) + `<span>${message}</span>`;
+    toast.className = "vtm-toast" + (type !== "success" ? " vtm-toast-error" : "");
+    toast.innerHTML = type === "success" ? CHECK_SVG : ALERT_SVG;
+    const textEl = document.createElement("span");
+    textEl.textContent = String(message ?? "");
+    toast.appendChild(textEl);
     container.appendChild(toast);
 
     requestAnimationFrame(() => {
@@ -851,7 +870,7 @@
     setTimeout(() => {
       toast.classList.remove("show");
       setTimeout(() => toast.remove(), 250);
-    }, 3200);
+    }, durationMs);
   }
 
   // =========================================================================
@@ -2068,20 +2087,29 @@
 
     if (!isInlineVisible && Array.isArray(blockedSlots) && blockedSlots.length > 0) {
       blockedSlots.forEach((b) => {
-        const key = `vtm_dismiss_verify_${b.slot}_${b.email || ''}`;
+        const key = `vtm_dismiss_verify_${b.slot}_${b.email || ''}_${b.blockReason || ''}`;
         if (sessionStorage.getItem(key) === "1") return;
+        const isNoLicense = b.blockReason === "no_license";
+        const titleText = isNoLicense
+          ? `⚠️&nbsp;Нет лицензии Antigravity (Слот #${b.slot})`
+          : `⚠️&nbsp;Нужна верификация Google (Слот #${b.slot})`;
+        const descText = isNoLicense
+          ? `<b>${escAlertHtml(b.email || b.slotName)}</b> получил отказ Google (#3501 — нет активного тира/лицензии) и пропускается ротацией. Замените аккаунт или удалите слот.`
+          : `<b>${escAlertHtml(b.email || b.slotName)}</b> временно пропускается ротацией. ${b.validationUrl ? 'Откройте ссылку верификации Google и затем нажмите «Проверить сейчас».' : 'Нажмите «Проверить сейчас» для получения ссылки или переподключите слот.'}`;
         cards.push(`
           <div style="pointer-events:auto;background:rgba(15,23,42,0.96);border:1px solid #ef4444;border-left:4px solid #ef4444;border-radius:10px;padding:10px 12px;color:#f8fafc;box-shadow:0 12px 30px rgba(0,0,0,0.45);font-size:12px;line-height:1.45;">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
               <div>
-                <div style="font-weight:700;color:#fca5a5;">⚠️&nbsp;Нужна верификация Google (Слот #${b.slot})</div>
-                <div style="color:#e2e8f0;margin-top:2px;"><b>${escAlertHtml(b.email || b.slotName)}</b> временно пропускается ротацией. Пройдите проверку Google и переподключите слот.</div>
+                <div style="font-weight:700;color:#fca5a5;">${titleText}</div>
+                <div style="color:#e2e8f0;margin-top:2px;">${descText}</div>
               </div>
               <button type="button" class="vtm-alert-dismiss" data-dismiss-key="${escAlertHtml(key)}" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:14px;padding:0 2px;">✕</button>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
-              <button type="button" class="vtm-alert-reauth" data-slot="${b.slot}" style="background:#ef4444;color:#fff;border:none;border-radius:5px;padding:4px 9px;font-size:11px;font-weight:600;cursor:pointer;">Переподключить</button>
+              ${b.validationUrl ? `<a href="${escAlertHtml(b.validationUrl)}" target="_blank" rel="noopener noreferrer" style="background:#2563eb;color:#fff;text-decoration:none;border-radius:5px;padding:4px 9px;font-size:11px;font-weight:600;display:inline-flex;align-items:center;">Пройти верификацию</a>` : ''}
+              <button type="button" class="vtm-alert-reauth" data-slot="${b.slot}" style="background:${isNoLicense ? '#334155' : '#ef4444'};color:#fff;border:none;border-radius:5px;padding:4px 9px;font-size:11px;font-weight:600;cursor:pointer;">${isNoLicense ? 'Заменить' : 'Переподключить'}</button>
               <button type="button" class="vtm-alert-check-slot" data-slot="${b.slot}" style="background:#1e293b;color:#cbd5e1;border:1px solid #475569;border-radius:5px;padding:4px 9px;font-size:11px;cursor:pointer;">Проверить сейчас</button>
+              <button type="button" class="vtm-alert-delete-slot" data-slot="${b.slot}" data-email="${escAlertHtml(b.email || '')}" style="background:transparent;color:#fca5a5;border:1px solid rgba(239,68,68,0.5);border-radius:5px;padding:4px 9px;font-size:11px;cursor:pointer;">Удалить слот</button>
             </div>
           </div>
         `);
@@ -2157,6 +2185,36 @@
           btn.disabled = false;
           btn.textContent = "Проверить сейчас";
           showToast("Ошибка проверки слота: " + e.message, "error");
+        }
+      };
+    });
+
+    box.querySelectorAll(".vtm-alert-delete-slot").forEach((btn) => {
+      btn.onclick = async () => {
+        const slot = parseInt(btn.dataset.slot, 10);
+        const email = btn.dataset.email || `Слот #${slot}`;
+        if (!confirm(`Удалить аккаунт ${email} из Слота #${slot}?`)) return;
+        btn.disabled = true;
+        btn.textContent = "⏳ Удаление...";
+        try {
+          const r = await fetch("/api/agy/delete", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ slot })
+          });
+          const res = await r.json();
+          if (res && res.ok) {
+            showToast(`Слот #${slot} (${res.email || email}) удалён.`, "success");
+            refreshAgyAlerts(true);
+          } else {
+            btn.disabled = false;
+            btn.textContent = "Удалить слот";
+            showToast("Ошибка удаления: " + ((res && res.error) || "unknown"), "error");
+          }
+        } catch (e) {
+          btn.disabled = false;
+          btn.textContent = "Удалить слот";
+          showToast("Ошибка удаления: " + e.message, "error");
         }
       };
     });
@@ -2755,6 +2813,171 @@
   }
 
   // =========================================================================
+  // COMPOSER ATTACHMENT GUARD (SIZE <= 500 MB, NO DIRECTORIES / .APP BUNDLES)
+  // =========================================================================
+  const MAX_COMPOSER_FILE_MB = 500;
+  const MAX_COMPOSER_FILE_BYTES = MAX_COMPOSER_FILE_MB * 1024 * 1024;
+  const COMPOSER_UPLOAD_TIMEOUT_MS = 10 * 60 * 1000;
+  const MACOS_BUNDLE_RE = /\.(app|bundle|framework|xcodeproj|xcworkspace|kext|plugin)$/i;
+
+  function formatFileSizeMb(bytes) {
+    return (bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, "");
+  }
+
+  function getInvalidFileReason(file) {
+    if (!file) return null;
+    const name = String(file.name || "файл");
+    if (MACOS_BUNDLE_RE.test(name)) {
+      return `«${name}» — это папка/пакет macOS (.app). Браузер не умеет отправлять директории: сожмите нужные файлы в .zip (до ${MAX_COMPOSER_FILE_MB} МБ) или передайте путь локально.`;
+    }
+    const size = typeof file.size === "number" ? file.size : 0;
+    if (size === 0) {
+      return `«${name}» пустой (0 Б) или является папкой — отправка невозможна.`;
+    }
+    if (size > MAX_COMPOSER_FILE_BYTES) {
+      return `«${name}» (${formatFileSizeMb(size)} МБ) больше лимита сервера ${MAX_COMPOSER_FILE_MB} МБ.`;
+    }
+    return null;
+  }
+
+  function isZipProjectUploadTarget(el) {
+    if (!el) return false;
+    if (el.closest && el.closest("aside, #vf-zip-dropzone")) return true;
+    const id = String(el.id || "").toLowerCase();
+    if (id.includes("zip") || id.includes("project") || id.includes("upload")) return true;
+    const accept = String(el.accept || "").toLowerCase();
+    if (accept === ".zip") return true;
+    return false;
+  }
+
+  function formatRejectedSummary(reasons) {
+    if (!reasons.length) return "";
+    if (reasons.length === 1) return reasons[0];
+    return `${reasons[0]} (и ещё ${reasons.length - 1} файл(ов) отклонено)`;
+  }
+
+  function initComposerAttachmentGuard() {
+    if (!window.__vtm_xhr_upload_timeout_hooked && typeof XMLHttpRequest === "function") {
+      window.__vtm_xhr_upload_timeout_hooked = true;
+      const origOpen = XMLHttpRequest.prototype.open;
+      const origSend = XMLHttpRequest.prototype.send;
+      XMLHttpRequest.prototype.open = function(method, url, ...rest) {
+        try {
+          this.__vtmIsFileUpload =
+            String(method || "").toUpperCase() === "POST" &&
+            typeof url === "string" &&
+            /\/api\/files(?:\?|$|\/)/.test(url);
+        } catch (_) {
+          this.__vtmIsFileUpload = false;
+        }
+        return origOpen.call(this, method, url, ...rest);
+      };
+      XMLHttpRequest.prototype.send = function(body) {
+        if (this.__vtmIsFileUpload) {
+          try {
+            if (!this.timeout || this.timeout < COMPOSER_UPLOAD_TIMEOUT_MS) {
+              this.timeout = COMPOSER_UPLOAD_TIMEOUT_MS;
+            }
+          } catch (_) {}
+        }
+        return origSend.call(this, body);
+      };
+    }
+
+    if (window.__vtm_attach_guard_bound) return;
+    window.__vtm_attach_guard_bound = true;
+
+    document.addEventListener("change", (e) => {
+      const target = e.target;
+      if (!target || target.tagName !== "INPUT" || target.type !== "file") return;
+      if (isZipProjectUploadTarget(target)) return;
+
+      const files = Array.from(target.files || []);
+      if (!files.length) return;
+
+      const valid = [];
+      const reasons = [];
+      for (const f of files) {
+        const reason = getInvalidFileReason(f);
+        if (reason) reasons.push(reason);
+        else valid.push(f);
+      }
+      if (!reasons.length) return;
+
+      showToast(formatRejectedSummary(reasons), "error", 6500);
+
+      if (valid.length === 0) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        try { target.value = ""; } catch(_) {}
+        return;
+      }
+
+      try {
+        const dt = new DataTransfer();
+        for (const vf of valid) dt.items.add(vf);
+        target.files = dt.files;
+      } catch(_) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        try { target.value = ""; } catch(__) {}
+      }
+    }, true);
+
+    document.addEventListener("drop", (e) => {
+      const target = e.target;
+      if (target && target.closest && target.closest("aside, #vf-zip-dropzone, [id*='upload']")) return;
+      const dt = e.dataTransfer;
+      if (!dt) return;
+
+      const reasons = [];
+      const items = dt.items ? Array.from(dt.items) : [];
+      let dirCount = 0;
+      for (const item of items) {
+        if (item.kind !== "file") continue;
+        try {
+          const entry = item.webkitGetAsEntry && item.webkitGetAsEntry();
+          if (entry && entry.isDirectory) {
+            dirCount++;
+            reasons.push(`«${entry.name || "Папка"}» — это папка/пакет. Браузер не умеет отправлять директории: сожмите нужные файлы в .zip (до ${MAX_COMPOSER_FILE_MB} МБ).`);
+          }
+        } catch(_) {}
+      }
+
+      const files = Array.from(dt.files || []);
+      if (!files.length && !dirCount) return;
+
+      const valid = [];
+      for (const f of files) {
+        if (dirCount && MACOS_BUNDLE_RE.test(String(f.name || ""))) continue;
+        const reason = getInvalidFileReason(f);
+        if (reason) reasons.push(reason);
+        else valid.push(f);
+      }
+
+      if (!reasons.length) return;
+      if (dirCount > 0 || valid.length === 0) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        showToast(formatRejectedSummary(reasons), "error", 6500);
+      }
+    }, true);
+  }
+
+  function updateAttachButtonTooltip() {
+    const btns = document.querySelectorAll('button[title*="Прикрепить"], button[title*="Attach"]');
+    btns.forEach((btn) => {
+      if (btn.closest && btn.closest("aside")) return;
+      if (btn.dataset.vtmAttachTip === "1") return;
+      const base = btn.getAttribute("title") || "";
+      if (base && !base.includes(`${MAX_COMPOSER_FILE_MB} МБ`)) {
+        btn.setAttribute("title", `${base} (до ${MAX_COMPOSER_FILE_MB} МБ, только файлы — не папки и не .app)`);
+      }
+      btn.dataset.vtmAttachTip = "1";
+    });
+  }
+
+  // =========================================================================
   // EXPOSE ON WINDOW
   // =========================================================================
   window.openQueueEditModal = openQueueEditModal;
@@ -2771,6 +2994,8 @@
   function runEnhancements() {
     try { injectEnhancementStyles(); } catch(e) {}
     try { initGestureZoomEngine(); } catch(e) {}
+    try { initComposerAttachmentGuard(); } catch(e) {}
+    try { updateAttachButtonTooltip(); } catch(e) {}
     try { hookQueueItems(); } catch(e) {}
     try { hookSessionRenaming(); } catch(e) {}
     try { refactorProjectBlock(); } catch(e) {}

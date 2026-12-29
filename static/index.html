@@ -333,8 +333,8 @@
     </script>
 
     <script src="/assets/voice-polish.js?v=200"></script>
-    <script src="/assets/skills-assistant.js?v=386"></script>
-    <script src="/assets/vibecode-enhancements.js?v=388"></script>
+    <script src="/assets/skills-assistant.js?v=389"></script>
+    <script src="/assets/vibecode-enhancements.js?v=391"></script>
 
             <script>
       (function() {
@@ -392,7 +392,7 @@
               : "other";
       })();
     </script>
-    <script type="module" crossorigin="" src="/assets/app-bundle-v205.js"></script>
+    <script type="module" crossorigin="" src="/assets/app-bundle-v205.js?v=207"></script>
     <link rel="stylesheet" crossorigin="" href="/assets/index-Dy3byJtd.css?v=200">
       <style id="vtm-slash-menu-scroll">
       /* Fix slash command popup menu scrolling, constraint and visible scrollbar */
@@ -777,6 +777,10 @@
       .vtm-agy-btn-primary:hover { background: #10b981; }
       .vtm-agy-btn-warn { background: #d97706; color: #ffffff; border: none; border-radius: 5px; padding: 4px 10px; font-size: 11px; font-weight: 600; cursor: pointer; }
       .vtm-agy-btn-err { background: #ef4444; color: #ffffff; border: none; border-radius: 4px; padding: 3px 8px; font-size: 11px; font-weight: 500; cursor: pointer; }
+      .vtm-agy-btn-verify { background: #2563eb; color: #ffffff !important; border: none; border-radius: 4px; padding: 3px 8px; font-size: 11px; font-weight: 500; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+      .vtm-agy-btn-verify:hover { background: #1d4ed8; }
+      .vtm-agy-btn-del { background: transparent; color: #dc2626; border: 1px solid rgba(239, 68, 68, 0.45); border-radius: 4px; padding: 2px 7px; font-size: 11px; font-weight: 500; cursor: pointer; }
+      .vtm-agy-btn-del:hover { background: rgba(239, 68, 68, 0.1); }
       .vtm-agy-card { background: #ffffff; border: 1px solid #e4e4e7; border-radius: 10px; padding: 14px; }
       .vtm-agy-cli-row { background: #fafafa; border: 1px solid #e4e4e7; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 12px; color: #18181b; }
       .vtm-agy-cli-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -789,6 +793,10 @@
       .vtm-agy-badge--err { background: rgba(239, 68, 68, 0.12); color: #b91c1c; border: 1px solid rgba(239, 68, 68, 0.25); }
       .vtm-agy-badge--neutral { background: #f4f4f5; color: #52525b; border: 1px solid #e4e4e7; }
       .vtm-agy-badge--v4 { background: rgba(139, 92, 246, 0.12); color: #6d28d9; border: 1px solid rgba(139, 92, 246, 0.25); }
+      .vtm-agy-badge--pro { background: rgba(37, 99, 235, 0.12); color: #1d4ed8; border: 1px solid rgba(37, 99, 235, 0.3); }
+      .vtm-agy-badge--ultra { background: rgba(168, 85, 247, 0.14); color: #7e22ce; border: 1px solid rgba(168, 85, 247, 0.35); }
+      .vtm-agy-badge--trial { background: rgba(245, 158, 11, 0.14); color: #b45309; border: 1px solid rgba(245, 158, 11, 0.35); }
+      .vtm-agy-badge--free { background: #f4f4f5; color: #52525b; border: 1px solid #d4d4d8; }
       .vtm-agy-alert { background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.35); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 12px; color: #991b1b; }
       .vtm-agy-alert-title { font-weight: 600; margin-bottom: 4px; }
       .vtm-agy-alert-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
@@ -818,8 +826,13 @@
       :root.dark .vtm-agy-cli-update, .dark .vtm-agy-cli-update { border-top-color: rgba(255, 255, 255, 0.1); }
       :root.dark .vtm-agy-badge--ok, .dark .vtm-agy-badge--ok { color: #34d399; }
       :root.dark .vtm-agy-badge--err, .dark .vtm-agy-badge--err { color: #fca5a5; }
+      :root.dark .vtm-agy-btn-del, .dark .vtm-agy-btn-del { color: #fca5a5; border-color: rgba(248, 113, 113, 0.45); }
       :root.dark .vtm-agy-badge--neutral, .dark .vtm-agy-badge--neutral { background: rgba(255, 255, 255, 0.06); color: #d4d4d8; border-color: rgba(255, 255, 255, 0.12); }
       :root.dark .vtm-agy-badge--v4, .dark .vtm-agy-badge--v4 { color: #c4b5fd; }
+      :root.dark .vtm-agy-badge--pro, .dark .vtm-agy-badge--pro { color: #60a5fa; border-color: rgba(96, 165, 250, 0.35); }
+      :root.dark .vtm-agy-badge--ultra, .dark .vtm-agy-badge--ultra { color: #d8b4fe; border-color: rgba(192, 132, 252, 0.35); }
+      :root.dark .vtm-agy-badge--trial, .dark .vtm-agy-badge--trial { color: #fbbf24; border-color: rgba(251, 191, 36, 0.35); }
+      :root.dark .vtm-agy-badge--free, .dark .vtm-agy-badge--free { background: rgba(255, 255, 255, 0.06); color: #a1a1aa; border-color: rgba(255, 255, 255, 0.14); }
       :root.dark .vtm-agy-alert, .dark .vtm-agy-alert { color: #fecaca; }
       :root.dark .vtm-agy-slot, .dark .vtm-agy-slot { background: rgba(39, 39, 42, 0.55); border-color: rgba(255, 255, 255, 0.1); }
       :root.dark .vtm-agy-slot--active, .dark .vtm-agy-slot--active { background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.45); }
@@ -929,8 +942,176 @@
       if (collapse) collapse.click();
     }, 80);
   }, true);
+
+  function closeRightPane() {
+    var colBtn = document.querySelector('button[aria-label^="Свернуть колонку кода"], button[title^="Свернуть колонку кода"], button[aria-label*="колонку кода"]');
+    if (colBtn) {
+      colBtn.click();
+      return;
+    }
+    try {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "B", code: "KeyB", ctrlKey: true, shiftKey: true, bubbles: true }));
+    } catch (_) {}
+  }
+
+  function syncMobileRightPane() {
+    var existingBd = document.getElementById("vtm-mob-right-backdrop");
+    var existingClose = document.getElementById("vtm-mob-right-close");
+    if (window.innerWidth > 768) {
+      if (existingBd) existingBd.remove();
+      if (existingClose) existingClose.remove();
+      return;
+    }
+    var pane = document.querySelector(".vtm-shell .vtm-pane.vtm-pane--right:not([inert])");
+    if (!pane) {
+      if (existingBd) existingBd.remove();
+      if (existingClose) existingClose.remove();
+      return;
+    }
+    if (!existingBd) {
+      existingBd = document.createElement("div");
+      existingBd.id = "vtm-mob-right-backdrop";
+      existingBd.addEventListener("click", function(ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeRightPane();
+      });
+      document.body.appendChild(existingBd);
+    }
+    if (!existingClose || !pane.contains(existingClose)) {
+      if (existingClose) existingClose.remove();
+      var closeBtn = document.createElement("button");
+      closeBtn.id = "vtm-mob-right-close";
+      closeBtn.type = "button";
+      closeBtn.setAttribute("aria-label", "Закрыть панель");
+      closeBtn.textContent = "✕ Закрыть";
+      closeBtn.addEventListener("click", function(ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeRightPane();
+      });
+      var tabTarget = null;
+      var btns = pane.querySelectorAll("button");
+      for (var i = 0; i < btns.length; i++) {
+        var btxt = (btns[i].textContent || "").trim();
+        if (btxt.indexOf("Изменения") !== -1 || btxt.indexOf("Файлы") !== -1) {
+          tabTarget = btns[i].parentElement;
+          break;
+        }
+      }
+      if (tabTarget) {
+        tabTarget.appendChild(closeBtn);
+      } else {
+        var hdr = document.createElement("div");
+        hdr.style.cssText = "display:flex;align-items:center;justify-content:flex-end;padding:6px 8px;flex-shrink:0;";
+        hdr.appendChild(closeBtn);
+        var host = pane.querySelector(".vf-pane__body > div, .vtm-float") || pane;
+        host.insertBefore(hdr, host.firstChild);
+      }
+    }
+  }
+
+  var syncTimer = null;
+  function scheduleSync() {
+    if (syncTimer) return;
+    syncTimer = setTimeout(function() {
+      syncTimer = null;
+      syncMobileRightPane();
+    }, 60);
+  }
+  window.addEventListener("resize", scheduleSync);
+  document.addEventListener("DOMContentLoaded", scheduleSync);
+  var obs = new MutationObserver(scheduleSync);
+  if (document.documentElement) {
+    obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["inert", "class", "style"] });
+  }
+  setTimeout(syncMobileRightPane, 150);
 })();
 </script>
+
+<style id="vtm-mobile-right-pane-fix">
+@media (max-width: 768px) {
+  .vtm-shell .vtm-shell-handle {
+    display: none !important;
+  }
+  .vtm-shell .vtm-pane.vtm-pane--right[inert] {
+    display: none !important;
+    width: 0 !important;
+    min-width: 0 !important;
+    pointer-events: none !important;
+  }
+  .vtm-shell .vtm-pane.vtm-pane--right:not([inert]) {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: auto !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    z-index: 99998 !important;
+    background: #09090b !important;
+    box-shadow: -8px 0 32px rgba(0, 0, 0, 0.55) !important;
+    padding-top: env(safe-area-inset-top, 0px) !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
+  #vtm-agy-global-alerts {
+    top: calc(8px + env(safe-area-inset-top, 0px)) !important;
+    bottom: auto !important;
+    left: 8px !important;
+    right: 8px !important;
+    width: auto !important;
+    max-width: none !important;
+    z-index: 99990 !important;
+  }
+  html:not(.dark) .vtm-shell .vtm-pane.vtm-pane--right:not([inert]) {
+    background: #ffffff !important;
+  }
+  .vtm-shell .vtm-pane.vtm-pane--right:not([inert]) > .vtm-shell-col,
+  .vtm-shell .vtm-pane.vtm-pane--right:not([inert]) .vf-pane__body {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+  #vtm-mob-right-backdrop {
+    position: fixed !important;
+    inset: 0 !important;
+    background: rgba(0, 0, 0, 0.48) !important;
+    z-index: 99997 !important;
+  }
+  #vtm-mob-right-close {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-height: 30px !important;
+    padding: 0 10px !important;
+    border-radius: 7px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    flex-shrink: 0 !important;
+    margin-left: auto !important;
+    background: rgba(255, 255, 255, 0.1) !important;
+    color: #f4f4f5 !important;
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+    cursor: pointer !important;
+    white-space: nowrap !important;
+  }
+  html:not(.dark) #vtm-mob-right-close {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+  }
+}
+@media (min-width: 769px) {
+  #vtm-mob-right-backdrop,
+  #vtm-mob-right-close {
+    display: none !important;
+  }
+}
+</style>
+
 </head>
   <body class="bg-zinc-950">
     <div id="root"></div>

@@ -67,7 +67,12 @@
     const loaded = origLoad.apply(this, arguments);
     if (request === "better-sqlite3" && typeof loaded === "function" && !loaded.__vtmWrapped) {
       const WrappedDB = function(filename, opts) {
-        return new loaded(mapPath(filename), opts);
+        const mapped = mapPath(filename);
+        const inst = new loaded(mapped, opts);
+        if (typeof mapped === "string" && mapped.endsWith("vibecodetm.db") && !(opts && opts.readonly)) {
+          global.__vtmMainDb = inst;
+        }
+        return inst;
       };
       WrappedDB.prototype = loaded.prototype;
       Object.setPrototypeOf(WrappedDB, loaded);
@@ -140,6 +145,18 @@
           }
           return origEnd(chunk, enc, cb);
         };
+      }
+      if (ev === "request" && req && req.method === "POST" && typeof req.url === "string") {
+        const pathname = req.url.split("?")[0];
+        if (pathname === "/api/files" || pathname === "/api/files/") {
+          try {
+            const { handleFileUpload } = require("./vtm-files-upload.js");
+            handleFileUpload(req, res);
+            return true;
+          } catch (err) {
+            console.error("[vtm-files-upload] fallback due to error:", err);
+          }
+        }
       }
     }
     return origEmit.apply(this, arguments);

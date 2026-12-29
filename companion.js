@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 let skillsAdvisorV2 = null;
 try { skillsAdvisorV2 = require('./skills_advisor_v2'); } catch(e) { console.error('Error loading skills_advisor_v2:', e); }
+const { handleProjectFileUploadRoutes } = require('./vtm-project-upload.js');
 const { execFile, execFileSync } = require('child_process');
 const crypto = require('crypto');
 
@@ -586,14 +587,18 @@ function writeSlotHealth(healthObj) {
     } catch (e) {}
 }
 
-function clearSlotHealthFlags(slotNum, email) {
+function clearSlotHealthFlags(slotNum, email, { probing = false } = {}) {
     const health = readSlotHealth();
     const key = `acc${slotNum}`;
     const prev = (health[key] && typeof health[key] === 'object') ? health[key] : {};
     health[key] = {
         ...prev,
-        status: 'ok',
+        status: probing ? 'probing' : 'ok',
+        probing: Boolean(probing),
         needs_verification: false,
+        block_reason: null,
+        validation_url: null,
+        validation_url_at: null,
         error_code: null,
         message: null,
         quota_cooldown_until: 0,
@@ -607,6 +612,41 @@ const AGY_QUOTA_API_URL = 'https://daily-cloudcode-pa.googleapis.com/v1internal:
 const AGY_LOAD_ASSIST_URL = 'https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist';
 const AGY_QUOTA_UA = 'antigravity/1.5.13 linux/amd64';
 const AGY_QUOTA_CACHE_SEC = 120;
+const AGY_TIER_CACHE_SEC = 1800;
+
+function classifyLoadCodeAssistTier(data) {
+    if (!data || typeof data !== 'object') return null;
+    const paidTierId = (data.paidTier && data.paidTier.id) ? String(data.paidTier.id) : null;
+    const paidTierName = (data.paidTier && data.paidTier.name) ? String(data.paidTier.name) : null;
+    const currentTierId = (data.currentTier && data.currentTier.id) ? String(data.currentTier.id) : null;
+    const ineligibleReasons = Array.isArray(data.ineligibleTiers)
+        ? data.ineligibleTiers.map(t => t && t.reasonCode).filter(Boolean)
+        : [];
+    let tierKind = 'free';
+    let tierLabel = 'Free';
+    if (/ultra/i.test(paidTierName || '') || /ultra/i.test(paidTierId || '')) {
+        tierKind = 'ultra';
+        tierLabel = 'ULTRA';
+    } else if (/trial/i.test(paidTierName || '')) {
+        tierKind = 'trial';
+        tierLabel = 'Trial';
+    } else if (/pro/i.test(paidTierId || '') || /\bpro\b/i.test(paidTierName || '')) {
+        tierKind = 'pro';
+        tierLabel = 'PRO';
+    } else if (!currentTierId && !paidTierId) {
+        tierKind = 'no_license';
+        tierLabel = 'No License';
+    }
+    return {
+        tierKind,
+        tierLabel,
+        paidTierId,
+        paidTierName,
+        currentTierId,
+        ineligibleReasons,
+        fetched_at: Math.floor(Date.now() / 1000)
+    };
+}
 
 function parseAvailableModelsFromOutput(modelsOut) {
     if (!modelsOut || typeof modelsOut !== 'string') return [];
@@ -799,7 +839,7 @@ function getSlotSessionBindings(refreshTokenToSlot) {
     return bySlot;
 }
 
-async function fetchSlotQuotasRaw(slotNum, cachedEntry = {}) {
+async function fetchSlotQuotasRaw(slotNum, cachedEntry = {}, { forceTier = false, tierOnly = false } = {}) {
     const profDir = path.join(AGY_PROFILES_ROOT, `acc${slotNum}`);
     let tokenFile = path.join(profDir, 'antigravity-oauth-token');
     if (!fs.existsSync(tokenFile)) {
@@ -817,28 +857,40 @@ async function fetchSlotQuotasRaw(slotNum, cachedEntry = {}) {
         'User-Agent': AGY_QUOTA_UA
     };
     let proj = cachedEntry.cloud_project || '';
-    if (!proj) {
+    let tierInfo = null;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const prevTierAt = Number((cachedEntry.tier_info && cachedEntry.tier_info.fetched_at) || 0);
+    const needLoadAssist = !proj || forceTier || !cachedEntry.tier_info || (nowSec - prevTierAt) > AGY_TIER_CACHE_SEC;
+    if (needLoadAssist) {
         try {
             const r1 = await fetchJsonWithTimeout(AGY_LOAD_ASSIST_URL, {
                 method: 'POST',
                 headers,
-                body: JSON.stringify({ metadata: { ideType: 'ANTIGRAVITY' } })
+                body: JSON.stringify({ metadata: { ideType: 'ANTIGRAVITY', platform: 'PLATFORM_UNSPECIFIED', pluginType: 'GEMINI' } })
             }, 4500);
-            if (r1.ok && r1.data && r1.data.cloudaicompanionProject) {
-                proj = r1.data.cloudaicompanionProject;
+            if (r1.ok && r1.data) {
+                if (r1.data.cloudaicompanionProject) {
+                    proj = r1.data.cloudaicompanionProject;
+                }
+                tierInfo = classifyLoadCodeAssistTier(r1.data);
             }
         } catch {}
         if (!proj) proj = 'aicode-consumers';
+    }
+    if (tierOnly) {
+        return tierInfo ? { key: `acc${slotNum}`, tokenFile, quotas: null, cloudProject: proj || cachedEntry.cloud_project || '', tierInfo } : null;
     }
     const r2 = await fetchJsonWithTimeout(AGY_QUOTA_API_URL, {
         method: 'POST',
         headers,
         body: JSON.stringify({ project: proj })
     }, 5000);
-    if (!r2.ok || !r2.data || !r2.data.models) return null;
+    if (!r2.ok || !r2.data || !r2.data.models) {
+        return tierInfo ? { key: `acc${slotNum}`, tokenFile, quotas: null, cloudProject: proj, tierInfo } : null;
+    }
     const quotas = extractBucketQuotasFromModels(r2.data.models);
-    if (!quotas) return null;
-    return { key: `acc${slotNum}`, tokenFile, quotas, cloudProject: proj };
+    if (!quotas && !tierInfo) return null;
+    return { key: `acc${slotNum}`, tokenFile, quotas: quotas || null, cloudProject: proj, tierInfo };
 }
 
 function mergeQuotaUpdatesIntoHealth(updates) {
@@ -847,26 +899,29 @@ function mergeQuotaUpdatesIntoHealth(updates) {
     const now = Math.floor(Date.now() / 1000);
     let changed = false;
     for (const u of updates) {
-        if (!u || !u.key || !u.quotas) continue;
+        if (!u || !u.key || (!u.quotas && !u.tierInfo)) continue;
         if (u.tokenFile && !fs.existsSync(u.tokenFile)) continue;
         const prev = (health[u.key] && typeof health[u.key] === 'object') ? health[u.key] : {};
         const bcs = { ...(prev.bucket_cooldowns && typeof prev.bucket_cooldowns === 'object' ? prev.bucket_cooldowns : {}) };
-        for (const bname of ['gemini', 'claude']) {
-            const bq = u.quotas[bname];
-            if (!bq || typeof bq !== 'object') continue;
-            if (bq.rem !== null && bq.rem <= 0.02) {
-                bcs[bname] = (bq.reset_ts && bq.reset_ts > now) ? bq.reset_ts : (now + 180);
-            } else if (bq.rem !== null && bq.rem > 0.05) {
-                if (Number(bcs[bname] || 0) > now + 45) {
-                    bcs[bname] = 0;
+        if (u.quotas) {
+            for (const bname of ['gemini', 'claude']) {
+                const bq = u.quotas[bname];
+                if (!bq || typeof bq !== 'object') continue;
+                if (bq.rem !== null && bq.rem <= 0.02) {
+                    bcs[bname] = (bq.reset_ts && bq.reset_ts > now) ? bq.reset_ts : (now + 180);
+                } else if (bq.rem !== null && bq.rem > 0.05) {
+                    if (Number(bcs[bname] || 0) > now + 45) {
+                        bcs[bname] = 0;
+                    }
                 }
             }
         }
         health[u.key] = {
             ...prev,
-            quotas: u.quotas,
+            ...(u.quotas ? { quotas: u.quotas } : {}),
             bucket_cooldowns: bcs,
-            cloud_project: u.cloudProject || prev.cloud_project || 'aicode-consumers'
+            cloud_project: u.cloudProject || prev.cloud_project || 'aicode-consumers',
+            ...(u.tierInfo ? { tier_info: u.tierInfo } : {})
         };
         changed = true;
     }
@@ -887,10 +942,17 @@ async function refreshAllSlotQuotas({ force = false } = {}) {
                 const exists = fs.existsSync(tokenFile) || (i === 1 && legacySlot1);
                 if (!exists) continue;
                 const prev = health[`acc${i}`] || {};
-                if (prev.needs_verification || prev.status === 'needs_verification') continue;
+                const prevTierAt = Number((prev.tier_info && prev.tier_info.fetched_at) || 0);
+                const tierStale = !prev.tier_info || (now - prevTierAt) > AGY_TIER_CACHE_SEC;
+                if (prev.needs_verification || prev.status === 'needs_verification') {
+                    if (force || tierStale) {
+                        tasks.push({ slotNum: i, prev, forceTier: true, tierOnly: true });
+                    }
+                    continue;
+                }
                 const fetchedAt = Number((prev.quotas && prev.quotas.fetched_at) || 0);
-                if (!force && fetchedAt > 0 && (now - fetchedAt) < AGY_QUOTA_CACHE_SEC) continue;
-                tasks.push({ slotNum: i, prev });
+                if (!force && fetchedAt > 0 && (now - fetchedAt) < AGY_QUOTA_CACHE_SEC && !tierStale) continue;
+                tasks.push({ slotNum: i, prev, forceTier: force || tierStale, tierOnly: false });
             }
             if (tasks.length === 0) return;
             const updates = [];
@@ -898,7 +960,7 @@ async function refreshAllSlotQuotas({ force = false } = {}) {
             for (let idx = 0; idx < tasks.length; idx += batchSize) {
                 const chunk = tasks.slice(idx, idx + batchSize);
                 const resList = await Promise.all(
-                    chunk.map(t => fetchSlotQuotasRaw(t.slotNum, t.prev).catch(() => null))
+                    chunk.map(t => fetchSlotQuotasRaw(t.slotNum, t.prev, { forceTier: t.forceTier, tierOnly: t.tierOnly }).catch(() => null))
                 );
                 for (const r of resList) {
                     if (r) updates.push(r);
@@ -928,11 +990,64 @@ function formatBucketQuotaForUi(bq, nowSec) {
     };
 }
 
+function extractValidationUrlFromCliLogs(cliStateDir) {
+    try {
+        const logDir = path.join(cliStateDir, 'log');
+        if (!fs.existsSync(logDir)) return null;
+        const files = fs.readdirSync(logDir)
+            .filter(f => f.endsWith('.log'))
+            .map(f => {
+                const fp = path.join(logDir, f);
+                try { return { fp, mtime: fs.statSync(fp).mtimeMs }; } catch { return null; }
+            })
+            .filter(Boolean)
+            .sort((a, b) => b.mtime - a.mtime);
+
+        for (const { fp } of files) {
+            let txt = '';
+            try { txt = fs.readFileSync(fp, 'utf8'); } catch { continue; }
+            const m = txt.match(/"validation_url"\s*:\s*"(https:\/\/[^"]+)"/);
+            if (m && m[1]) {
+                const decoded = m[1]
+                    .replace(/\\u0026/gi, '&')
+                    .replace(/\\\//g, '/');
+                try {
+                    const u = new URL(decoded);
+                    if (u.protocol === 'https:' && (u.hostname === 'accounts.google.com' || u.hostname.endsWith('.google.com'))) {
+                        return u.toString();
+                    }
+                } catch {}
+            }
+        }
+    } catch {}
+    return null;
+}
+
+function classifySlotBlockError(outputText, validationUrl) {
+    const lower = String(outputText || '').toLowerCase();
+    const isNoLicense = lower.includes('do not have a valid license') ||
+        lower.includes('request-license') ||
+        lower.includes('#3501') ||
+        lower.includes('unsupported_location') ||
+        /"error_number"\s*:\s*"?1001"?/.test(lower);
+    const isVerification = !isNoLicense && (
+        Boolean(validationUrl) ||
+        lower.includes('verify your account') ||
+        lower.includes('validation_required') ||
+        lower.includes('verification required')
+    );
+    const isBlocked = isVerification || isNoLicense || lower.includes('permission_denied') || lower.includes('code 403');
+    const blockReason = isNoLicense
+        ? 'no_license'
+        : (isVerification ? 'verification' : (isBlocked ? 'permission_denied' : null));
+    return { isBlocked, isNoLicense, isVerification, blockReason };
+}
+
 async function probeAgySlot(slotNum, { skipPrompt = false, modelsTimeoutMs = 15000 } = {}) {
     const profDir = path.join(AGY_PROFILES_ROOT, `acc${slotNum}`);
     const tokenFile = path.join(profDir, 'antigravity-oauth-token');
     if (!fs.existsSync(tokenFile)) {
-        return { ok: false, slot: slotNum, status: 'empty', needsVerification: false, error: `Слот #${slotNum} пуст` };
+        return { ok: false, slot: slotNum, status: 'empty', needsVerification: false, blockReason: null, validationUrl: null, error: `Слот #${slotNum} пуст` };
     }
     const email = getEmailFromToken(tokenFile);
     const tmpHome = fs.mkdtempSync('/tmp/vtm_probe_');
@@ -984,10 +1099,11 @@ async function probeAgySlot(slotNum, { skipPrompt = false, modelsTimeoutMs = 150
                 out = ((pErr.stdout || '') + '\n' + (pErr.stderr || '') + '\n' + (pErr.message || '')).trim();
             }
         }
-        const lower = out.toLowerCase();
-        const needsVerify = lower.includes('verify your account') || lower.includes('validation_required') || lower.includes('permission_denied') || lower.includes('code 403');
+        const validationUrl = extractValidationUrlFromCliLogs(dstDir);
+        const cls = classifySlotBlockError(out, validationUrl);
+        const needsVerify = cls.isBlocked;
         if (!fs.existsSync(tokenFile)) {
-            return { ok: false, slot: slotNum, status: 'empty', needsVerification: false, error: `Слот #${slotNum} удалён` };
+            return { ok: false, slot: slotNum, status: 'empty', needsVerification: false, blockReason: null, validationUrl: null, error: `Слот #${slotNum} удалён` };
         }
         const now = Math.floor(Date.now() / 1000);
         const health = readSlotHealth();
@@ -998,7 +1114,11 @@ async function probeAgySlot(slotNum, { skipPrompt = false, modelsTimeoutMs = 150
             health[key] = {
                 ...prev,
                 status: 'ok',
+                probing: false,
                 needs_verification: false,
+                block_reason: null,
+                validation_url: null,
+                validation_url_at: null,
                 error_code: null,
                 message: null,
                 quota_cooldown_until: 0,
@@ -1010,7 +1130,7 @@ async function probeAgySlot(slotNum, { skipPrompt = false, modelsTimeoutMs = 150
             writeSlotHealth(health);
             let liveQuotas = null;
             try {
-                const qUpd = await fetchSlotQuotasRaw(slotNum, health[key]);
+                const qUpd = await fetchSlotQuotasRaw(slotNum, health[key], { forceTier: true });
                 if (qUpd) {
                     mergeQuotaUpdatesIntoHealth([qUpd]);
                     liveQuotas = qUpd.quotas;
@@ -1022,6 +1142,8 @@ async function probeAgySlot(slotNum, { skipPrompt = false, modelsTimeoutMs = 150
                 email,
                 status: 'ok',
                 needsVerification: false,
+                blockReason: null,
+                validationUrl: null,
                 hasV4Models: hasV4,
                 availableModelsCount: availableModels.length || (Array.isArray(prev.available_models) ? prev.available_models.length : 0),
                 quotas: liveQuotas ? {
@@ -1039,16 +1161,23 @@ async function probeAgySlot(slotNum, { skipPrompt = false, modelsTimeoutMs = 150
                 email,
                 status: prev.status || 'ok',
                 needsVerification: Boolean(prev.needs_verification),
+                blockReason: prev.block_reason || null,
+                validationUrl: prev.validation_url || null,
                 hasV4Models: Boolean(prev.has_v4),
                 message: out.slice(0, 200)
             };
         }
 
-        const shortMsg = out.split(/\r?\n/).find(l => /verify|permission_denied|403|error|failed/i.test(l)) || out.slice(0, 200);
+        const shortMsg = out.split(/\r?\n/).find(l => /valid license|#3501|verify|permission_denied|403|error|failed/i.test(l)) || out.slice(0, 200);
+        const storedValidationUrl = cls.blockReason === 'verification' ? validationUrl : null;
         health[key] = {
             ...prev,
             status: needsVerify ? 'needs_verification' : 'error',
+            probing: false,
             needs_verification: needsVerify,
+            block_reason: cls.blockReason,
+            validation_url: storedValidationUrl,
+            validation_url_at: (cls.blockReason === 'verification' && storedValidationUrl) ? now : null,
             error_code: needsVerify ? 403 : exitCode,
             message: shortMsg.trim().slice(0, 240),
             ...(availableModels.length > 0 ? { has_v4: hasV4, available_models: availableModels } : {}),
@@ -1056,13 +1185,19 @@ async function probeAgySlot(slotNum, { skipPrompt = false, modelsTimeoutMs = 150
             updated_at: now
         };
         writeSlotHealth(health);
+        try {
+            const tUpd = await fetchSlotQuotasRaw(slotNum, health[key], { forceTier: true, tierOnly: true });
+            if (tUpd) mergeQuotaUpdatesIntoHealth([tUpd]);
+        } catch {}
         return {
-            ok: !needsVerify && exitCode === 0,
+            ok: false,
             slot: slotNum,
             email,
             status: health[key].status,
             needsVerification: needsVerify,
-            hasV4Models: Boolean(prev.has_v4),
+            blockReason: health[key].block_reason,
+            validationUrl: health[key].validation_url,
+            hasV4Models: Boolean(availableModels.length > 0 ? hasV4 : prev.has_v4),
             message: health[key].message
         };
     } finally {
@@ -1071,14 +1206,12 @@ async function probeAgySlot(slotNum, { skipPrompt = false, modelsTimeoutMs = 150
 }
 
 async function probeSlotOnConnect(slotNum) {
-    let quick = null;
     try {
-        quick = await probeAgySlot(slotNum, { skipPrompt: true, modelsTimeoutMs: 7000 });
-    } catch (e) {}
-    probeAgySlot(slotNum).catch(e => {
+        return await probeAgySlot(slotNum, { skipPrompt: false, modelsTimeoutMs: 12000 });
+    } catch (e) {
         console.error(`[AgyConnectProbe] Full probe failed for acc${slotNum}:`, e && e.message ? e.message : e);
-    });
-    return quick;
+        return null;
+    }
 }
 
 function compareSemver(a, b) {
@@ -1506,6 +1639,14 @@ const server = http.createServer(async (req, res) => {
             }
         });
         return;
+    }
+    // Resumable chunked project file uploads & rsync info
+    if (url.pathname.startsWith('/api/projects/files/')) {
+        const handled = await handleProjectFileUploadRoutes(req, res, url, {
+            projectsRoot: PROJECTS_ROOT,
+            ensureOwner: (p) => ensureVtmOwner(p, false),
+        });
+        if (handled) return;
     }
     // Projects upload ZIP archive
     if (url.pathname === '/api/projects/upload-zip' && req.method === 'POST') {
@@ -2501,14 +2642,19 @@ function getSkillsIndex() {
                 }
 
                 const email = getEmailFromToken(tokenFile);
-                clearSlotHealthFlags(slotNum, email);
-                const probeQuick = await probeSlotOnConnect(slotNum);
+                clearSlotHealthFlags(slotNum, email, { probing: true });
+                const probeRes = await probeSlotOnConnect(slotNum);
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({
                     ok: true,
                     slot: slotNum,
                     email,
-                    hasV4Models: Boolean(probeQuick && probeQuick.hasV4Models)
+                    verified: Boolean(probeRes && probeRes.ok),
+                    needsVerification: Boolean(probeRes && probeRes.needsVerification),
+                    blockReason: (probeRes && probeRes.blockReason) || null,
+                    validationUrl: (probeRes && probeRes.validationUrl) || null,
+                    message: (probeRes && probeRes.message) || null,
+                    hasV4Models: Boolean(probeRes && probeRes.hasV4Models)
                 }));
             } catch (e) {
                 res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -2567,9 +2713,17 @@ function getSkillsIndex() {
                     const hUpdated = Number(h.updated_at || 0);
                     if (hUpdated > updatedAt) updatedAt = hUpdated;
                     const needsVerify = exists ? Boolean(h.needs_verification) : false;
+                    const probing = exists ? Boolean(h.probing || h.status === 'probing') : false;
+                    const inferredBlockReason = needsVerify
+                        ? (h.block_reason || (/valid license|request-license|#3501|unsupported_location/i.test(String(h.message || '')) ? 'no_license' : 'verification'))
+                        : null;
+                    const validationUrl = (exists && inferredBlockReason === 'verification') ? (h.validation_url || null) : null;
+                    const validationUrlAt = (exists && inferredBlockReason === 'verification') ? Number(h.validation_url_at || 0) : 0;
                     const qRaw = exists && h.quotas && typeof h.quotas === 'object' ? h.quotas : null;
                     const qFetchedAt = qRaw ? Number(qRaw.fetched_at || 0) : 0;
-                    if (exists && !needsVerify && (!qRaw || (nowSec - qFetchedAt) > 180)) {
+                    const tierFetchedAt = Number((h.tier_info && h.tier_info.fetched_at) || 0);
+                    const tierStaleForUi = exists && (!h.tier_info || (nowSec - tierFetchedAt) > AGY_TIER_CACHE_SEC);
+                    if ((exists && !needsVerify && (!qRaw || (nowSec - qFetchedAt) > 180)) || tierStaleForUi) {
                         anyQuotaMissingOrStale = true;
                     }
                     const availModels = Array.isArray(h.available_models) ? h.available_models : [];
@@ -2585,13 +2739,20 @@ function getSkillsIndex() {
                         email: email || h.email || null,
                         isActive,
                         updatedAt,
+                        probing,
                         needsVerification: needsVerify,
+                        blockReason: exists ? inferredBlockReason : null,
+                        validationUrl,
+                        validationUrlAt,
                         healthStatus: exists ? (h.status || 'ok') : 'empty',
                         lastError: exists ? (h.message || null) : null,
                         lastErrorCode: exists ? (h.error_code || null) : null,
                         hasV4Models: exists ? Boolean(h.has_v4) : false,
                         hasNeon: exists ? (availModels.length > 0 ? availModels.some(m => String(m).includes('gemini-4-neon')) : Boolean(h.has_v4)) : false,
                         availableModelsCount: exists ? availModels.length : 0,
+                        tierKind: exists ? (h.tier_info ? h.tier_info.tierKind : (inferredBlockReason === 'no_license' ? 'no_license' : null)) : null,
+                        tierLabel: exists ? (h.tier_info ? h.tier_info.tierLabel : (inferredBlockReason === 'no_license' ? 'No License' : null)) : null,
+                        paidTierName: exists && h.tier_info ? (h.tier_info.paidTierName || null) : null,
                         quotaCooldownUntil: exists ? Number(h.quota_cooldown_until || 0) : 0,
                         bucketCooldowns: exists && h.bucket_cooldowns && typeof h.bucket_cooldowns === 'object' ? h.bucket_cooldowns : {},
                         quotas,
@@ -2617,7 +2778,10 @@ function getSkillsIndex() {
                         slotName: s.slotName,
                         email: s.email,
                         message: s.lastError,
-                        errorCode: s.lastErrorCode
+                        errorCode: s.lastErrorCode,
+                        blockReason: s.blockReason,
+                        validationUrl: s.validationUrl,
+                        validationUrlAt: s.validationUrlAt
                     }));
                 const activeObj = slots.find(s => s.isActive);
                 res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -2732,14 +2896,19 @@ function getSkillsIndex() {
                 }
 
                 const email = getEmailFromToken(tokenFile);
-                clearSlotHealthFlags(slotNum, email);
-                const probeQuick = await probeSlotOnConnect(slotNum);
+                clearSlotHealthFlags(slotNum, email, { probing: true });
+                const probeRes = await probeSlotOnConnect(slotNum);
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({
                     ok: true,
                     slot: slotNum,
                     email,
-                    hasV4Models: Boolean(probeQuick && probeQuick.hasV4Models)
+                    verified: Boolean(probeRes && probeRes.ok),
+                    needsVerification: Boolean(probeRes && probeRes.needsVerification),
+                    blockReason: (probeRes && probeRes.blockReason) || null,
+                    validationUrl: (probeRes && probeRes.validationUrl) || null,
+                    message: (probeRes && probeRes.message) || null,
+                    hasV4Models: Boolean(probeRes && probeRes.hasV4Models)
                 }));
             } catch (e) {
                 res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -3186,19 +3355,27 @@ function resolveBackendGroundTruth(projectName, rawPrompt, sessionId, sessionNam
         } catch(e) {}
     }
 
-    // 2. Try DB lookup by sessionName if project not resolved or if session was identified by name
-    if ((!resolved || resolved.toLowerCase() === 'leha') && sessionName) {
+    // 2. Try DB lookup by sessionName when sessionId or project is missing
+    if ((!effectiveSessionId || !resolved || resolved.toLowerCase() === 'leha') && sessionName) {
+        let db = null;
         try {
-            const db = getDb();
-            const row = db.prepare("SELECT id, project_path FROM sessions WHERE name = ? ORDER BY updated_at DESC LIMIT 1").get(sessionName.trim());
-            db.close();
+            const cleanName = String(sessionName).trim();
+            db = getDb();
+            let row = db.prepare("SELECT id, project_path FROM sessions WHERE name = ? ORDER BY updated_at DESC LIMIT 1").get(cleanName);
+            if (!row && cleanName.length >= 4) {
+                row = db.prepare("SELECT id, project_path FROM sessions WHERE name LIKE ? ORDER BY updated_at DESC LIMIT 1").get(cleanName + '%');
+            }
             if (row) {
                 if (!effectiveSessionId) effectiveSessionId = row.id;
-                if (row.project_path) {
+                if ((!resolved || resolved.toLowerCase() === 'leha') && row.project_path) {
                     resolved = path.basename(row.project_path);
                 }
             }
-        } catch(e) {}
+        } catch(e) {
+            console.warn('[GroundTruth] sessionName lookup failed:', e.message);
+        } finally {
+            if (db) try { db.close(); } catch(_) {}
+        }
     }
 
     // 3. Project alias normalization
@@ -3284,7 +3461,18 @@ function resolveBackendGroundTruth(projectName, rawPrompt, sessionId, sessionNam
         req.on('data', c => { body += c; if (body.length > 50e6) req.destroy(); });
         req.on('end', () => {
             try {
-                const { prompt, project, sessionGoal, sessionId, sessionName, images, attachedFileNames } = JSON.parse(body || '{}');
+                const {
+                    prompt,
+                    project,
+                    sessionGoal,
+                    sessionId,
+                    sessionName,
+                    images,
+                    attachedFileNames,
+                    attachedFiles,
+                    lastAssistantMessage,
+                    lastResponse
+                } = JSON.parse(body || '{}');
                 const rawPrompt = (prompt || '').trim();
 
                 const { resolvedProject, effectiveSessionId } = resolveBackendGroundTruth(
@@ -3300,6 +3488,23 @@ function resolveBackendGroundTruth(projectName, rawPrompt, sessionId, sessionNam
                     return res.end(JSON.stringify({ error: 'AI advisor engine not available' }));
                 }
 
+                const sanitizedAttachedFiles = Array.isArray(attachedFiles)
+                    ? attachedFiles
+                        .slice(0, 10)
+                        .filter(f => f && typeof f === 'object' && typeof f.name === 'string' && typeof f.content === 'string')
+                        .map(f => ({
+                            name: String(f.name).trim().slice(0, 255),
+                            content: String(f.content).slice(0, 20000),
+                            mimeType: typeof f.mimeType === 'string' ? f.mimeType.slice(0, 120) : 'text/plain',
+                            size: Number.isFinite(Number(f.size)) ? Number(f.size) : Buffer.byteLength(f.content, 'utf8')
+                        }))
+                        .filter(f => f.name && f.content.trim())
+                    : [];
+
+                const sanitizedLastAst = (typeof lastAssistantMessage === 'string' && lastAssistantMessage.trim())
+                    ? lastAssistantMessage.trim().slice(0, 12000)
+                    : ((typeof lastResponse === 'string' && lastResponse.trim()) ? lastResponse.trim().slice(0, 12000) : '');
+
                 skillsAdvisorV2.generateAiPrompt({
                     prompt: rawPrompt,
                     project: resolvedProject,
@@ -3307,7 +3512,9 @@ function resolveBackendGroundTruth(projectName, rawPrompt, sessionId, sessionNam
                     sessionId: effectiveSessionId,
                     sessionName,
                     images: Array.isArray(images) ? images : [],
-                    attachedFileNames: Array.isArray(attachedFileNames) ? attachedFileNames : []
+                    attachedFileNames: Array.isArray(attachedFileNames) ? attachedFileNames : [],
+                    attachedFiles: sanitizedAttachedFiles,
+                    lastAssistantMessage: sanitizedLastAst
                 }, (err, result) => {
                     if (err) {
                         res.writeHead(500, { 'Content-Type': 'application/json' });

@@ -146,6 +146,9 @@
           return origEnd(chunk, enc, cb);
         };
       }
+      if (ev === "request" && typeof this.requestTimeout === "number" && this.requestTimeout > 0 && this.requestTimeout < 30 * 60 * 1000) {
+        this.requestTimeout = 30 * 60 * 1000;
+      }
       if (ev === "request" && req && req.method === "POST" && typeof req.url === "string") {
         const pathname = req.url.split("?")[0];
         if (pathname === "/api/files" || pathname === "/api/files/") {

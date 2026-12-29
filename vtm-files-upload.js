@@ -10,7 +10,7 @@ const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 const MAX_REQUEST_BYTES = MAX_UPLOAD_BYTES * 4 + 4 * 1024 * 1024;
 const MAX_HEADER_BYTES = 16 * 1024;
 const MAX_FIELD_BYTES = 64 * 1024;
-const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
+const REQUEST_TIMEOUT_MS = 30 * 60 * 1000;
 
 const DATA_DIR = process.env.VIBECODETM_DATA_DIR || path.join(os.homedir(), '.local', 'share', 'vibecodetm');
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');

@@ -194,6 +194,57 @@
         margin-top: 2px;
       }
 
+      /* Live upload progress bar on composer attachment chip */
+      .vtm-upload-chip-host {
+        position: relative !important;
+        overflow: hidden !important;
+        padding-bottom: 18px !important;
+      }
+      .vtm-upload-live-meta {
+        position: absolute;
+        left: 8px;
+        right: 8px;
+        bottom: 5px;
+        font-size: 10px;
+        line-height: 1.1;
+        font-variant-numeric: tabular-nums;
+        color: #0369a1;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        pointer-events: none;
+        font-weight: 600;
+      }
+      :root.dark .vtm-upload-live-meta,
+      html.dark .vtm-upload-live-meta,
+      .dark .vtm-upload-live-meta {
+        color: #38bdf8;
+      }
+      .vtm-upload-live-bar-track {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 3px;
+        background: rgba(14, 165, 233, 0.18);
+        overflow: hidden;
+        pointer-events: none;
+      }
+      .vtm-upload-live-bar-fill {
+        height: 100%;
+        width: 0%;
+        background: linear-gradient(90deg, #0ea5e9, #10b981);
+        transition: width 0.2s linear;
+      }
+      @keyframes vtmUploadShimmer {
+        0% { filter: brightness(1); }
+        50% { filter: brightness(1.22); }
+        100% { filter: brightness(1); }
+      }
+      .vtm-upload-live-bar-fill.is-saving {
+        animation: vtmUploadShimmer 1s ease-in-out infinite;
+      }
+
       /* =========================================================================
          2. QUEUE & SESSION ACTION BUTTONS
          ========================================================================= */
@@ -2813,15 +2864,155 @@
   }
 
   // =========================================================================
-  // COMPOSER ATTACHMENT GUARD (SIZE <= 500 MB, NO DIRECTORIES / .APP BUNDLES)
+  // COMPOSER ATTACHMENT GUARD (SIZE <= 500 MB, LIVE PROGRESS BAR, 30 MIN)
   // =========================================================================
   const MAX_COMPOSER_FILE_MB = 500;
   const MAX_COMPOSER_FILE_BYTES = MAX_COMPOSER_FILE_MB * 1024 * 1024;
-  const COMPOSER_UPLOAD_TIMEOUT_MS = 10 * 60 * 1000;
+  const COMPOSER_UPLOAD_TIMEOUT_MS = 30 * 60 * 1000;
   const MACOS_BUNDLE_RE = /\.(app|bundle|framework|xcodeproj|xcworkspace|kext|plugin)$/i;
+  const UPLOADING_LABEL_RE = /(загрузка|uploading)/i;
 
   function formatFileSizeMb(bytes) {
     return (bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, "");
+  }
+
+  function formatSpeedHuman(bps) {
+    if (!Number.isFinite(bps) || bps <= 0) return "—";
+    if (bps < 1024) return `${Math.round(bps)} Б/с`;
+    if (bps < 1024 * 1024) return `${Math.round(bps / 1024)} КБ/с`;
+    return `${(bps / (1024 * 1024)).toFixed(1)} МБ/с`;
+  }
+
+  function formatEtaHuman(sec) {
+    if (!Number.isFinite(sec) || sec <= 0) return "";
+    if (sec < 60) return `~${Math.max(1, Math.round(sec))}с`;
+    if (sec < 3600) {
+      const m = Math.floor(sec / 60);
+      const s = Math.round(sec % 60);
+      return s > 0 ? `~${m}м ${s}с` : `~${m}м`;
+    }
+    const h = Math.floor(sec / 3600);
+    const m = Math.round((sec % 3600) / 60);
+    return `~${h}ч ${m}м`;
+  }
+
+  function updateRollingSpeed(tracker, loaded, total) {
+    const now = Date.now();
+    tracker.loaded = loaded;
+    if (total > 0) tracker.total = total;
+    tracker.samples.push({ t: now, b: loaded });
+    const cutoff = now - 4000;
+    while (tracker.samples.length > 2 && tracker.samples[0].t < cutoff) {
+      tracker.samples.shift();
+    }
+    const first = tracker.samples[0];
+    const dt = (now - first.t) / 1000;
+    const db = loaded - first.b;
+    if (dt >= 0.25 && db >= 0) {
+      tracker.speedBps = db / dt;
+    } else if (now - tracker.startedAt >= 500) {
+      tracker.speedBps = loaded / ((now - tracker.startedAt) / 1000);
+    }
+    const denom = tracker.total > 0 ? tracker.total : 1;
+    tracker.pct = Math.max(0, Math.min(100, (loaded / denom) * 100));
+    tracker.saving = tracker.total > 0 && loaded >= tracker.total;
+    if (!tracker.saving && tracker.speedBps > 0 && tracker.total > loaded) {
+      tracker.etaSec = (tracker.total - loaded) / tracker.speedBps;
+    } else {
+      tracker.etaSec = null;
+    }
+  }
+
+  function findUploadChipHost(el) {
+    let cur = el;
+    for (let depth = 0; depth < 5 && cur && cur !== document.body; depth++) {
+      const rect = cur.getBoundingClientRect ? cur.getBoundingClientRect() : null;
+      const hasRemoveBtn = cur.querySelector && cur.querySelector('button[aria-label*="Убрать"], button[title*="Убрать"], button[aria-label*="Remove"], button[title*="Remove"]');
+      if (hasRemoveBtn && rect && rect.height >= 24 && rect.height <= 140 && rect.width >= 90 && rect.width <= 600) {
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+    cur = el.parentElement;
+    for (let depth = 0; depth < 3 && cur && cur !== document.body; depth++) {
+      const rect = cur.getBoundingClientRect ? cur.getBoundingClientRect() : null;
+      if (rect && rect.height >= 28 && rect.height <= 110 && rect.width >= 100 && rect.width <= 520) {
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+
+  function formatTrackerStatus(tracker) {
+    if (!tracker) return "";
+    if (tracker.saving) return "99% · сохранение на сервере…";
+    const pctStr = `${Math.round(tracker.pct)}%`;
+    const sizeStr = tracker.total > 0
+      ? `${formatFileSizeMb(tracker.loaded)} / ${formatFileSizeMb(tracker.total)} МБ`
+      : `${formatFileSizeMb(tracker.loaded)} МБ`;
+    const speedStr = tracker.speedBps > 0 ? formatSpeedHuman(tracker.speedBps) : "";
+    const etaStr = tracker.etaSec ? formatEtaHuman(tracker.etaSec) : "";
+    return [pctStr, sizeStr, speedStr, etaStr].filter(Boolean).join(" · ");
+  }
+
+  function syncUploadChipProgressUI() {
+    const active = Array.isArray(window.__vtmActiveUploads) ? window.__vtmActiveUploads : [];
+    const seenHosts = new Set();
+
+    if (active.length > 0) {
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        const val = node.nodeValue || "";
+        if (!val || val.length > 60 || !UPLOADING_LABEL_RE.test(val)) continue;
+        const parent = node.parentElement;
+        if (!parent || parent.closest(".vtm-upload-live-meta, #vtm-project-upload-modal, textarea, input, script, style")) continue;
+        const host = findUploadChipHost(parent);
+        if (!host || seenHosts.has(host)) continue;
+        seenHosts.add(host);
+
+        const hostText = (host.textContent || "").toLowerCase();
+        let tracker = active.find((t) => t.names.some((n) => n && hostText.includes(n.slice(0, 14).toLowerCase())));
+        if (!tracker) tracker = active[0];
+
+        host.classList.add("vtm-upload-chip-host");
+        let meta = host.querySelector(":scope > .vtm-upload-live-meta");
+        if (!meta) {
+          meta = document.createElement("div");
+          meta.className = "vtm-upload-live-meta";
+          host.appendChild(meta);
+        }
+        let track = host.querySelector(":scope > .vtm-upload-live-bar-track");
+        let fill;
+        if (!track) {
+          track = document.createElement("div");
+          track.className = "vtm-upload-live-bar-track";
+          fill = document.createElement("div");
+          fill.className = "vtm-upload-live-bar-fill";
+          track.appendChild(fill);
+          host.appendChild(track);
+        } else {
+          fill = track.querySelector(".vtm-upload-live-bar-fill");
+        }
+        meta.textContent = formatTrackerStatus(tracker);
+        if (fill) {
+          fill.style.width = `${tracker.saving ? 99 : Math.max(2, tracker.pct)}%`;
+          fill.classList.toggle("is-saving", Boolean(tracker.saving));
+        }
+      }
+    }
+
+    document.querySelectorAll(".vtm-upload-chip-host").forEach((host) => {
+      const stillUploading = seenHosts.has(host) && active.length > 0 && UPLOADING_LABEL_RE.test(host.textContent || "");
+      if (!stillUploading) {
+        host.classList.remove("vtm-upload-chip-host");
+        const meta = host.querySelector(":scope > .vtm-upload-live-meta");
+        if (meta) meta.remove();
+        const track = host.querySelector(":scope > .vtm-upload-live-bar-track");
+        if (track) track.remove();
+      }
+    });
   }
 
   function getInvalidFileReason(file) {
@@ -2842,7 +3033,7 @@
 
   function isZipProjectUploadTarget(el) {
     if (!el) return false;
-    if (el.closest && el.closest("aside, #vf-zip-dropzone")) return true;
+    if (el.closest && el.closest("aside, #vf-zip-dropzone, #vtm-project-upload-modal")) return true;
     const id = String(el.id || "").toLowerCase();
     if (id.includes("zip") || id.includes("project") || id.includes("upload")) return true;
     const accept = String(el.accept || "").toLowerCase();
@@ -2857,6 +3048,10 @@
   }
 
   function initComposerAttachmentGuard() {
+    if (!Array.isArray(window.__vtmActiveUploads)) {
+      window.__vtmActiveUploads = [];
+    }
+
     if (!window.__vtm_xhr_upload_timeout_hooked && typeof XMLHttpRequest === "function") {
       window.__vtm_xhr_upload_timeout_hooked = true;
       const origOpen = XMLHttpRequest.prototype.open;
@@ -2879,6 +3074,56 @@
               this.timeout = COMPOSER_UPLOAD_TIMEOUT_MS;
             }
           } catch (_) {}
+
+          const names = [];
+          let totalBytes = 0;
+          try {
+            if (typeof FormData !== "undefined" && body instanceof FormData) {
+              for (const [, val] of body.entries()) {
+                if (val && typeof val === "object" && typeof val.size === "number") {
+                  names.push(String(val.name || ""));
+                  totalBytes += val.size;
+                }
+              }
+            }
+          } catch (_) {}
+
+          const tracker = {
+            id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            names,
+            total: totalBytes,
+            loaded: 0,
+            pct: 0,
+            speedBps: 0,
+            etaSec: null,
+            startedAt: Date.now(),
+            samples: [{ t: Date.now(), b: 0 }],
+            saving: false,
+          };
+          window.__vtmActiveUploads.push(tracker);
+
+          const removeTracker = () => {
+            const list = window.__vtmActiveUploads || [];
+            const idx = list.indexOf(tracker);
+            if (idx !== -1) list.splice(idx, 1);
+            setTimeout(() => { try { syncUploadChipProgressUI(); } catch (_) {} }, 100);
+          };
+
+          try {
+            if (this.upload && typeof this.upload.addEventListener === "function") {
+              this.upload.addEventListener("progress", (ev) => {
+                const total = ev.lengthComputable && ev.total > 0 ? ev.total : tracker.total;
+                updateRollingSpeed(tracker, ev.loaded || 0, total);
+                try { syncUploadChipProgressUI(); } catch (_) {}
+              });
+            }
+            this.addEventListener("load", removeTracker);
+            this.addEventListener("error", removeTracker);
+            this.addEventListener("abort", removeTracker);
+            this.addEventListener("timeout", removeTracker);
+          } catch (_) {}
+
+          setTimeout(() => { try { syncUploadChipProgressUI(); } catch (_) {} }, 80);
         }
         return origSend.call(this, body);
       };
@@ -2978,10 +3223,547 @@
   }
 
   // =========================================================================
+  // PROJECT RESUMABLE FILE UPLOAD & RSYNC MODAL
+  // =========================================================================
+  function insertPathIntoComposer(fullPath) {
+    const ta = document.querySelector("textarea");
+    if (!ta) {
+      try { navigator.clipboard.writeText(fullPath); } catch (_) {}
+      showToast("Путь скопирован в буфер (чат не открыт)", "success");
+      return;
+    }
+    const cur = ta.value || "";
+    const sep = cur && !/\s$/.test(cur) ? "\n" : "";
+    const next = cur + sep + fullPath;
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
+    setter.call(ta, next);
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    ta.focus();
+    showToast("Путь вставлен в поле чата", "success");
+  }
+
+  function escapeAttr(s) {
+    return String(s || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function openProjectFileUploadModal(initialProject = "") {
+    const old = document.getElementById("vtm-project-upload-modal");
+    if (old) old.remove();
+
+    const isDark = document.documentElement.classList.contains("dark") || document.body.classList.contains("dark");
+    const bg = isDark ? "#18181b" : "#ffffff";
+    const cardBg = isDark ? "#202024" : "#f4f4f5";
+    const border = isDark ? "#2f2f35" : "#e4e4e7";
+    const fg = isDark ? "#f4f4f5" : "#18181b";
+    const muted = isDark ? "#a1a1aa" : "#71717a";
+
+    const overlay = document.createElement("div");
+    overlay.id = "vtm-project-upload-modal";
+    overlay.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,0.68);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;z-index:999999;padding:16px;";
+
+    overlay.innerHTML = `
+      <div style="width:100%;max-width:560px;background:${bg};color:${fg};border:1px solid ${border};border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,0.5);overflow:hidden;font-family:inherit;">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid ${border};">
+          <div style="font-size:15px;font-weight:700;">Загрузить файл в проект</div>
+          <button type="button" id="vtm-pu-close" style="background:none;border:none;color:${muted};font-size:18px;cursor:pointer;padding:2px 6px;">✕</button>
+        </div>
+        <div style="padding:16px 18px;display:flex;flex-direction:column;gap:12px;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:${muted};">
+              Проект
+              <select id="vtm-pu-project" style="background:${cardBg};color:${fg};border:1px solid ${border};border-radius:7px;padding:7px 9px;font-size:13px;"></select>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:${muted};">
+              Подпапка (необязательно)
+              <input id="vtm-pu-subdir" type="text" placeholder="например: apk" style="background:${cardBg};color:${fg};border:1px solid ${border};border-radius:7px;padding:7px 9px;font-size:13px;" />
+            </label>
+          </div>
+          <div style="display:flex;gap:6px;background:${cardBg};padding:4px;border-radius:8px;border:1px solid ${border};">
+            <button type="button" id="vtm-pu-tab-browser" style="flex:1;padding:6px 10px;border-radius:6px;border:none;font-size:12.5px;font-weight:600;cursor:pointer;background:#0ea5e9;color:#fff;">Браузер (с докачкой)</button>
+            <button type="button" id="vtm-pu-tab-rsync" style="flex:1;padding:6px 10px;border-radius:6px;border:none;font-size:12.5px;font-weight:600;cursor:pointer;background:transparent;color:${muted};">Терминал (rsync)</button>
+          </div>
+
+          <div id="vtm-pu-pane-browser" style="display:flex;flex-direction:column;gap:10px;">
+            <div id="vtm-pu-drop" style="border:1.5px dashed ${border};border-radius:10px;padding:18px;text-align:center;cursor:pointer;background:${cardBg};">
+              <div id="vtm-pu-drop-label" style="font-size:13px;font-weight:500;">Нажмите или перетащите файл (до 2 ГБ, чанки по 2 МБ)</div>
+              <div style="font-size:11.5px;color:${muted};margin-top:4px;">Если оборвётся связь — просто выберите тот же файл снова, докачка продолжится с места обрыва</div>
+              <input id="vtm-pu-file" type="file" style="display:none;" />
+            </div>
+            <div id="vtm-pu-resume-note" style="display:none;font-size:12px;color:#0ea5e9;background:rgba(14,165,233,0.1);border:1px solid rgba(14,165,233,0.3);border-radius:7px;padding:7px 10px;"></div>
+            <div id="vtm-pu-progress-wrap" style="display:none;flex-direction:column;gap:6px;">
+              <div style="display:flex;justify-content:space-between;font-size:12px;font-variant-numeric:tabular-nums;">
+                <span id="vtm-pu-status-text">Подготовка…</span>
+                <span id="vtm-pu-pct-text" style="font-weight:700;color:#0ea5e9;">0%</span>
+              </div>
+              <div style="height:7px;background:${border};border-radius:999px;overflow:hidden;">
+                <div id="vtm-pu-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#0ea5e9,#10b981);transition:width 0.15s linear;"></div>
+              </div>
+              <div id="vtm-pu-meta" style="font-size:11.5px;color:${muted};font-variant-numeric:tabular-nums;"></div>
+            </div>
+            <div id="vtm-pu-done-box" style="display:none;flex-direction:column;gap:8px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.35);border-radius:8px;padding:10px 12px;">
+              <div style="font-size:12.5px;font-weight:700;color:#10b981;">Файл загружен в проект</div>
+              <code id="vtm-pu-done-path" style="font-size:11.5px;word-break:break-all;background:${cardBg};padding:6px 8px;border-radius:6px;border:1px solid ${border};"></code>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" id="vtm-pu-copy-path" style="padding:6px 12px;border-radius:6px;border:1px solid ${border};background:${bg};color:${fg};font-size:12px;font-weight:600;cursor:pointer;">Скопировать путь</button>
+                <button type="button" id="vtm-pu-insert-path" style="padding:6px 12px;border-radius:6px;border:none;background:#10b981;color:#fff;font-size:12px;font-weight:600;cursor:pointer;">Вставить путь в чат</button>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
+              <button type="button" id="vtm-pu-cancel" style="display:none;padding:7px 12px;border-radius:7px;border:1px solid rgba(239,68,68,0.45);background:transparent;color:#ef4444;font-size:12.5px;font-weight:600;cursor:pointer;">Отменить и удалить часть</button>
+              <button type="button" id="vtm-pu-pause" style="display:none;padding:7px 12px;border-radius:7px;border:1px solid ${border};background:${cardBg};color:${fg};font-size:12.5px;font-weight:600;cursor:pointer;">Пауза</button>
+              <button type="button" id="vtm-pu-start" disabled style="padding:7px 16px;border-radius:7px;border:none;background:#0ea5e9;color:#fff;font-size:12.5px;font-weight:600;cursor:pointer;opacity:0.55;">Загрузить</button>
+            </div>
+          </div>
+
+          <div id="vtm-pu-pane-rsync" style="display:none;flex-direction:column;gap:10px;">
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:${muted};">
+              Путь к файлу на вашем компьютере
+              <input id="vtm-pu-local-path" type="text" value="~/Downloads/file.apk" style="background:${cardBg};color:${fg};border:1px solid ${border};border-radius:7px;padding:7px 9px;font-size:12.5px;font-family:ui-monospace,monospace;" />
+            </label>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;" id="vtm-pu-host-pills">
+              <button type="button" data-host="alias" style="padding:4px 10px;border-radius:999px;border:1px solid #0ea5e9;background:rgba(14,165,233,0.15);color:#0ea5e9;font-size:11.5px;font-weight:600;cursor:pointer;">svodkapress-vps</button>
+              <button type="button" data-host="directUser" style="padding:4px 10px;border-radius:999px;border:1px solid ${border};background:transparent;color:${muted};font-size:11.5px;font-weight:600;cursor:pointer;">vibecodetm@144.31.141.17</button>
+              <button type="button" data-host="directRoot" style="padding:4px 10px;border-radius:999px;border:1px solid ${border};background:transparent;color:${muted};font-size:11.5px;font-weight:600;cursor:pointer;">root@144.31.141.17</button>
+            </div>
+            <pre id="vtm-pu-rsync-cmd" style="margin:0;padding:10px 12px;border-radius:8px;background:${cardBg};border:1px solid ${border};font-size:11.5px;font-family:ui-monospace,monospace;white-space:pre-wrap;word-break:break-all;color:${fg};">Загрузка…</pre>
+            <div style="font-size:11.5px;color:${muted};">Флаги <code>--partial --append-verify</code> докачивают файл с места обрыва и сверяют контрольную сумму при повторном запуске команды.</div>
+            <div style="display:flex;justify-content:flex-end;">
+              <button type="button" id="vtm-pu-copy-rsync" style="padding:7px 16px;border-radius:7px;border:none;background:#0ea5e9;color:#fff;font-size:12.5px;font-weight:600;cursor:pointer;">Скопировать команду</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    const selProject = overlay.querySelector("#vtm-pu-project");
+    const inpSubdir = overlay.querySelector("#vtm-pu-subdir");
+    const tabBrowser = overlay.querySelector("#vtm-pu-tab-browser");
+    const tabRsync = overlay.querySelector("#vtm-pu-tab-rsync");
+    const paneBrowser = overlay.querySelector("#vtm-pu-pane-browser");
+    const paneRsync = overlay.querySelector("#vtm-pu-pane-rsync");
+    const dropEl = overlay.querySelector("#vtm-pu-drop");
+    const dropLabel = overlay.querySelector("#vtm-pu-drop-label");
+    const fileInput = overlay.querySelector("#vtm-pu-file");
+    const resumeNote = overlay.querySelector("#vtm-pu-resume-note");
+    const progWrap = overlay.querySelector("#vtm-pu-progress-wrap");
+    const statusText = overlay.querySelector("#vtm-pu-status-text");
+    const pctText = overlay.querySelector("#vtm-pu-pct-text");
+    const barEl = overlay.querySelector("#vtm-pu-bar");
+    const metaEl = overlay.querySelector("#vtm-pu-meta");
+    const doneBox = overlay.querySelector("#vtm-pu-done-box");
+    const donePath = overlay.querySelector("#vtm-pu-done-path");
+    const btnStart = overlay.querySelector("#vtm-pu-start");
+    const btnPause = overlay.querySelector("#vtm-pu-pause");
+    const btnCancel = overlay.querySelector("#vtm-pu-cancel");
+    const inpLocalPath = overlay.querySelector("#vtm-pu-local-path");
+    const rsyncCmdEl = overlay.querySelector("#vtm-pu-rsync-cmd");
+
+    let selectedFile = null;
+    let uploadMeta = null;
+    let activeXhr = null;
+    let paused = false;
+    let cancelled = false;
+    let uploading = false;
+    let hostKey = "alias";
+    let rsyncInfo = null;
+    let completedFullPath = "";
+
+    const closeModal = () => {
+      paused = true;
+      if (activeXhr) { try { activeXhr.abort(); } catch (_) {} }
+      overlay.remove();
+    };
+    overlay.querySelector("#vtm-pu-close").onclick = closeModal;
+    overlay.addEventListener("click", (e) => { if (e.target === overlay && !uploading) closeModal(); });
+
+    const setTab = (tab) => {
+      const isB = tab === "browser";
+      paneBrowser.style.display = isB ? "flex" : "none";
+      paneRsync.style.display = isB ? "none" : "flex";
+      tabBrowser.style.background = isB ? "#0ea5e9" : "transparent";
+      tabBrowser.style.color = isB ? "#fff" : muted;
+      tabRsync.style.background = !isB ? "#0ea5e9" : "transparent";
+      tabRsync.style.color = !isB ? "#fff" : muted;
+      if (!isB) refreshRsyncInfo();
+    };
+    tabBrowser.onclick = () => setTab("browser");
+    tabRsync.onclick = () => setTab("rsync");
+
+    const renderRsyncCmd = () => {
+      if (!rsyncInfo || !rsyncInfo.commands) {
+        rsyncCmdEl.textContent = "Выберите проект…";
+        return;
+      }
+      const lp = (inpLocalPath.value || "~/Downloads/file.apk").trim() || "~/Downloads/file.apk";
+      const tmpl = rsyncInfo.commands[hostKey] || rsyncInfo.commands.alias;
+      rsyncCmdEl.textContent = tmpl.replace("<LOCAL_PATH>", lp);
+    };
+
+    const refreshRsyncInfo = async () => {
+      const proj = selProject.value;
+      if (!proj) return;
+      const sub = (inpSubdir.value || "").trim();
+      try {
+        const res = await fetch(`/api/projects/files/rsync-info?project=${encodeURIComponent(proj)}&subdir=${encodeURIComponent(sub)}`);
+        const data = await res.json();
+        if (data.ok) {
+          rsyncInfo = data;
+          renderRsyncCmd();
+        } else {
+          rsyncCmdEl.textContent = "Ошибка: " + (data.error || "unknown");
+        }
+      } catch (e) {
+        rsyncCmdEl.textContent = "Ошибка сети: " + e.message;
+      }
+    };
+
+    overlay.querySelectorAll("#vtm-pu-host-pills button").forEach((pill) => {
+      pill.onclick = () => {
+        hostKey = pill.dataset.host;
+        overlay.querySelectorAll("#vtm-pu-host-pills button").forEach((p) => {
+          const active = p === pill;
+          p.style.borderColor = active ? "#0ea5e9" : border;
+          p.style.background = active ? "rgba(14,165,233,0.15)" : "transparent";
+          p.style.color = active ? "#0ea5e9" : muted;
+        });
+        renderRsyncCmd();
+      };
+    });
+    inpLocalPath.oninput = renderRsyncCmd;
+    overlay.querySelector("#vtm-pu-copy-rsync").onclick = () => {
+      navigator.clipboard.writeText(rsyncCmdEl.textContent || "").then(() => {
+        showToast("Команда rsync скопирована", "success");
+      }).catch(() => {});
+    };
+
+    const previewInit = async () => {
+      resumeNote.style.display = "none";
+      doneBox.style.display = "none";
+      uploadMeta = null;
+      if (!selectedFile || !selProject.value) {
+        btnStart.disabled = true;
+        btnStart.style.opacity = "0.55";
+        return;
+      }
+      try {
+        const res = await fetch("/api/projects/files/init", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            project: selProject.value,
+            subdir: (inpSubdir.value || "").trim(),
+            filename: selectedFile.name,
+            size: selectedFile.size,
+            lastModified: selectedFile.lastModified || 0,
+          }),
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          resumeNote.style.display = "block";
+          resumeNote.textContent = "Ошибка: " + (data.error || "не удалось подготовить загрузку");
+          btnStart.disabled = true;
+          btnStart.style.opacity = "0.55";
+          return;
+        }
+        uploadMeta = data;
+        btnStart.disabled = false;
+        btnStart.style.opacity = "1";
+        if (data.resumed && data.offset > 0) {
+          resumeNote.style.display = "block";
+          resumeNote.textContent = `Найдена недокачанная часть: ${formatFileSizeMb(data.offset)} / ${formatFileSizeMb(data.totalSize)} МБ — продолжим с места обрыва.`;
+          btnStart.textContent = "Продолжить";
+        } else {
+          btnStart.textContent = "Загрузить";
+        }
+      } catch (e) {
+        resumeNote.style.display = "block";
+        resumeNote.textContent = "Ошибка сети: " + e.message;
+      }
+    };
+
+    const handlePickFile = (file) => {
+      if (!file) return;
+      selectedFile = file;
+      dropLabel.textContent = `${file.name} (${formatFileSizeMb(file.size)} МБ)`;
+      inpLocalPath.value = `~/Downloads/${file.name}`;
+      previewInit();
+    };
+
+    dropEl.onclick = () => fileInput.click();
+    fileInput.onchange = () => { if (fileInput.files && fileInput.files[0]) handlePickFile(fileInput.files[0]); };
+    dropEl.ondragover = (e) => { e.preventDefault(); dropEl.style.borderColor = "#0ea5e9"; };
+    dropEl.ondragleave = () => { dropEl.style.borderColor = border; };
+    dropEl.ondrop = (e) => {
+      e.preventDefault();
+      dropEl.style.borderColor = border;
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handlePickFile(e.dataTransfer.files[0]);
+      }
+    };
+
+    selProject.onchange = () => { refreshRsyncInfo(); previewInit(); };
+    inpSubdir.onchange = () => { refreshRsyncInfo(); previewInit(); };
+
+    const sendChunkXhr = (uploadId, offset, blob, onProgress) => new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      activeXhr = xhr;
+      xhr.open("POST", `/api/projects/files/chunk?uploadId=${encodeURIComponent(uploadId)}&offset=${offset}`, true);
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      xhr.timeout = 5 * 60 * 1000;
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && onProgress) onProgress(ev.loaded);
+      };
+      xhr.onload = () => {
+        activeXhr = null;
+        let json = null;
+        try { json = JSON.parse(xhr.responseText || "{}"); } catch (_) {}
+        resolve({ status: xhr.status, json });
+      };
+      xhr.onerror = () => { activeXhr = null; reject(new Error("Ошибка сети")); };
+      xhr.ontimeout = () => { activeXhr = null; reject(new Error("Таймаут чанка")); };
+      xhr.onabort = () => { activeXhr = null; const e = new Error("ABORTED"); e.aborted = true; reject(e); };
+      xhr.send(blob);
+    });
+
+    const runUploadLoop = async () => {
+      if (!selectedFile) return;
+      if (!uploadMeta) await previewInit();
+      if (!uploadMeta) return;
+
+      paused = false;
+      cancelled = false;
+      uploading = true;
+      btnStart.style.display = "none";
+      btnPause.style.display = "inline-flex";
+      btnPause.textContent = "Пауза";
+      btnCancel.style.display = "inline-flex";
+      progWrap.style.display = "flex";
+      doneBox.style.display = "none";
+
+      let offset = uploadMeta.offset || 0;
+      const total = selectedFile.size;
+      const chunkSize = uploadMeta.chunkSize || 2 * 1024 * 1024;
+      const totalChunks = Math.ceil(total / chunkSize);
+      const speedTracker = { startedAt: Date.now(), samples: [{ t: Date.now(), b: offset }], loaded: offset, total };
+      let retries = 0;
+
+      const paintProgress = (loadedNow, textOverride) => {
+        updateRollingSpeed(speedTracker, loadedNow, total);
+        const pct = Math.min(100, (loadedNow / total) * 100);
+        const chunkIdx = Math.min(totalChunks, Math.floor(loadedNow / chunkSize) + 1);
+        pctText.textContent = `${Math.round(pct)}%`;
+        barEl.style.width = `${pct}%`;
+        statusText.textContent = textOverride || `Чанк ${chunkIdx} / ${totalChunks}`;
+        const eta = speedTracker.etaSec ? formatEtaHuman(speedTracker.etaSec) : "";
+        metaEl.textContent = [
+          `${formatFileSizeMb(loadedNow)} / ${formatFileSizeMb(total)} МБ`,
+          speedTracker.speedBps > 0 ? formatSpeedHuman(speedTracker.speedBps) : "",
+          eta,
+        ].filter(Boolean).join(" · ");
+      };
+
+      while (offset < total && !paused && !cancelled) {
+        const end = Math.min(total, offset + chunkSize);
+        const blob = selectedFile.slice(offset, end);
+        try {
+          const resp = await sendChunkXhr(uploadMeta.uploadId, offset, blob, (chunkLoaded) => {
+            paintProgress(offset + chunkLoaded);
+          });
+          if (resp.status === 200 && resp.json && resp.json.ok) {
+            offset = resp.json.offset;
+            uploadMeta.offset = offset;
+            retries = 0;
+            paintProgress(offset);
+          } else if (resp.status === 409 && resp.json && Number.isInteger(resp.json.expectedOffset)) {
+            offset = resp.json.expectedOffset;
+            uploadMeta.offset = offset;
+            retries = 0;
+            paintProgress(offset, "Синхронизация позиции…");
+          } else {
+            throw new Error((resp.json && resp.json.error) || `HTTP ${resp.status}`);
+          }
+        } catch (err) {
+          if (err && err.aborted) break;
+          retries++;
+          if (retries > 10) {
+            statusText.textContent = `Остановлено после 10 повторов: ${err.message}. Можно нажать «Продолжить».`;
+            paused = true;
+            break;
+          }
+          const delayMs = Math.min(10000, retries * 1000);
+          statusText.textContent = `Сбой (${err.message}), повтор #${retries} через ${Math.round(delayMs / 1000)}с…`;
+          await new Promise((r) => setTimeout(r, delayMs));
+        }
+      }
+
+      uploading = false;
+      if (cancelled) {
+        progWrap.style.display = "none";
+        btnStart.style.display = "inline-flex";
+        btnStart.textContent = "Загрузить";
+        btnPause.style.display = "none";
+        btnCancel.style.display = "none";
+        return;
+      }
+      if (paused) {
+        btnStart.style.display = "inline-flex";
+        btnStart.textContent = "Продолжить";
+        btnPause.style.display = "none";
+        if (offset < total) statusText.textContent = `Пауза на ${formatFileSizeMb(offset)} / ${formatFileSizeMb(total)} МБ`;
+        return;
+      }
+
+      statusText.textContent = "Финализация файла…";
+      try {
+        const res = await fetch("/api/projects/files/complete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ uploadId: uploadMeta.uploadId }),
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "Ошибка финализации");
+        completedFullPath = data.fullPath;
+        donePath.textContent = data.fullPath;
+        doneBox.style.display = "flex";
+        statusText.textContent = "Готово";
+        pctText.textContent = "100%";
+        barEl.style.width = "100%";
+        btnPause.style.display = "none";
+        btnCancel.style.display = "none";
+        btnStart.style.display = "inline-flex";
+        btnStart.textContent = "Загрузить ещё";
+        uploadMeta = null;
+        showToast(`Файл сохранён: ${data.relPath}`, "success");
+      } catch (e) {
+        statusText.textContent = "Ошибка: " + e.message;
+        btnStart.style.display = "inline-flex";
+        btnStart.textContent = "Повторить";
+        btnPause.style.display = "none";
+      }
+    };
+
+    btnStart.onclick = runUploadLoop;
+    btnPause.onclick = () => {
+      paused = true;
+      if (activeXhr) { try { activeXhr.abort(); } catch (_) {} }
+    };
+    btnCancel.onclick = async () => {
+      cancelled = true;
+      paused = true;
+      if (activeXhr) { try { activeXhr.abort(); } catch (_) {} }
+      if (uploadMeta && uploadMeta.uploadId) {
+        try {
+          await fetch("/api/projects/files/cancel", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ uploadId: uploadMeta.uploadId }),
+          });
+        } catch (_) {}
+      }
+      uploadMeta = null;
+      resumeNote.style.display = "none";
+      showToast("Загрузка отменена, временная часть удалена", "success");
+    };
+
+    overlay.querySelector("#vtm-pu-copy-path").onclick = () => {
+      navigator.clipboard.writeText(completedFullPath).then(() => showToast("Путь скопирован", "success")).catch(() => {});
+    };
+    overlay.querySelector("#vtm-pu-insert-path").onclick = () => {
+      insertPathIntoComposer(completedFullPath);
+      closeModal();
+    };
+
+    fetch("/api/projects/list")
+      .then((r) => r.json())
+      .then((res) => {
+        const list = (res && res.projects) || [];
+        selProject.innerHTML = list.map((p) => `<option value="${escapeAttr(p.name)}">${escapeAttr(p.name)}</option>`).join("");
+        if (initialProject) {
+          const hit = list.find((p) => p.name.toLowerCase() === String(initialProject).toLowerCase());
+          if (hit) selProject.value = hit.name;
+        }
+        refreshRsyncInfo();
+      })
+      .catch(() => {
+        selProject.innerHTML = initialProject ? `<option value="${escapeAttr(initialProject)}">${escapeAttr(initialProject)}</option>` : "";
+      });
+  }
+
+  function hookProjectFileUploadEntries() {
+    // 1. Wrap window.openProjectMenu once available to inject "Загрузить файл (докачка / rsync)"
+    if (typeof window.openProjectMenu === "function" && !window.openProjectMenu.__vtmUploadWrapped) {
+      const origMenu = window.openProjectMenu;
+      const wrapped = function(anchorEl, projectName, projectDir) {
+        const out = origMenu.call(this, anchorEl, projectName, projectDir);
+        setTimeout(() => {
+          const menu = document.getElementById("vtm-project-actions-dropdown");
+          if (!menu || menu.querySelector("#vtm-menu-item-upload-file")) return;
+          let folder = "";
+          if (projectDir && typeof projectDir === "string") {
+            folder = projectDir.trim().replace(/\/+$/, "").split("/").filter(Boolean).pop() || "";
+          }
+          if (!folder && projectName) folder = String(projectName).trim();
+
+          const isDark = document.documentElement.classList.contains("dark") || document.body.classList.contains("dark");
+          const item = document.createElement("button");
+          item.id = "vtm-menu-item-upload-file";
+          item.type = "button";
+          item.style.cssText = `display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:6px 8px;border-radius:6px;border:none;background:transparent;color:${isDark ? "#e4e4e7" : "#3f3f46"};font-size:12.5px;font-weight:500;cursor:pointer;transition:all 0.12s;`;
+          item.onmouseover = () => {
+            item.style.background = isDark ? "#27272a" : "#f4f4f5";
+            item.style.color = isDark ? "#ffffff" : "#09090b";
+          };
+          item.onmouseout = () => {
+            item.style.background = "transparent";
+            item.style.color = isDark ? "#e4e4e7" : "#3f3f46";
+          };
+          item.innerHTML = `<span style="font-size:13px;width:16px;text-align:center;">⬆️</span><span style="flex:1;">Загрузить файл (докачка / rsync)</span>`;
+          item.onclick = (ev) => {
+            ev.stopPropagation();
+            menu.remove();
+            document.querySelectorAll(".vtm-project-menu-btn.active").forEach((b) => b.classList.remove("active"));
+            openProjectFileUploadModal(folder);
+          };
+          const header = menu.firstElementChild;
+          if (header) header.insertAdjacentElement("afterend", item);
+          else menu.prepend(item);
+        }, 0);
+        return out;
+      };
+      wrapped.__vtmUploadWrapped = true;
+      window.openProjectMenu = wrapped;
+    }
+
+    // 2. Sidebar dock button right after #vtm-sidebar-upload-btn (desktop only)
+    const existingBtn = document.getElementById("vtm-sidebar-project-upload-btn");
+    if (window.innerWidth <= 1024) {
+      if (existingBtn) existingBtn.remove();
+      return;
+    }
+    const zipBtn = document.getElementById("vtm-sidebar-upload-btn");
+    if (zipBtn && !existingBtn) {
+      const btn = document.createElement("button");
+      btn.id = "vtm-sidebar-project-upload-btn";
+      btn.type = "button";
+      btn.className = "vtm-dock-btn";
+      btn.title = "Загрузить файл в проект с докачкой (чанки / rsync)";
+      btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;color:#10b981;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Загрузить файл</span>`;
+      btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openProjectFileUploadModal("");
+      };
+      zipBtn.insertAdjacentElement("afterend", btn);
+    }
+  }
+
+  // =========================================================================
   // EXPOSE ON WINDOW
   // =========================================================================
   window.openQueueEditModal = openQueueEditModal;
   window.openSessionRenameModal = openSessionRenameModal;
+  window.openProjectFileUploadModal = openProjectFileUploadModal;
   window.showVibeToast = showToast;
   window.setUiZoom = setUiZoom;
   window.stepZoom = stepZoom;
@@ -2995,7 +3777,9 @@
     try { injectEnhancementStyles(); } catch(e) {}
     try { initGestureZoomEngine(); } catch(e) {}
     try { initComposerAttachmentGuard(); } catch(e) {}
+    try { syncUploadChipProgressUI(); } catch(e) {}
     try { updateAttachButtonTooltip(); } catch(e) {}
+    try { hookProjectFileUploadEntries(); } catch(e) {}
     try { hookQueueItems(); } catch(e) {}
     try { hookSessionRenaming(); } catch(e) {}
     try { refactorProjectBlock(); } catch(e) {}

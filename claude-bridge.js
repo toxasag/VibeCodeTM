@@ -12,21 +12,28 @@ const path = require("path");
 const PORT = parseInt(process.env.BRIDGE_PORT || "4835", 10);
 const CC_SWITCH_FILE = "/home/vibecodetm/.claude/cc-switch.json";
 
+function normalizeBaseEndpoint(raw) {
+  return String(raw || "")
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/\/v1$/i, "");
+}
+
 function getCcConfig() {
   let cfg = {
-    endpoint: process.env.BRIDGE_TARGET || "https://api.noirlight.pro",
+    endpoint: normalizeBaseEndpoint(process.env.BRIDGE_TARGET || "https://api.noirlight.pro"),
     apiKey: process.env.ANTHROPIC_API_KEY || "",
     models: {
-      opus: "combo",
-      sonnet: "qwen-omni-plus",
-      haiku: "nemotron-bolt",
+      opus: "qwen-max",
+      sonnet: "deepseek-v4.1-flash-1214-direct",
+      haiku: "deepseek-v4.1-flash-1017",
       fable: "glm-5.3"
     }
   };
   try {
     if (fs.existsSync(CC_SWITCH_FILE)) {
       const data = JSON.parse(fs.readFileSync(CC_SWITCH_FILE, "utf8"));
-      if (data.endpoint) cfg.endpoint = data.endpoint.trim().replace(/\/+$/, "");
+      if (data.endpoint) cfg.endpoint = normalizeBaseEndpoint(data.endpoint);
       if (data.apiKey) cfg.apiKey = data.apiKey.trim();
       if (data.models) cfg.models = { ...cfg.models, ...data.models };
     }
@@ -37,11 +44,11 @@ function getCcConfig() {
 }
 
 function resolveModel(reqModel, cfg) {
-  if (!reqModel) return cfg.models.sonnet || "qwen-omni-plus";
+  if (!reqModel) return cfg.models.sonnet || "deepseek-v4.1-flash-1214-direct";
   const m = reqModel.toLowerCase();
-  if (m.includes("opus")) return cfg.models.opus || "combo";
-  if (m.includes("sonnet")) return cfg.models.sonnet || "qwen-omni-plus";
-  if (m.includes("haiku")) return cfg.models.haiku || "nemotron-bolt";
+  if (m.includes("opus")) return cfg.models.opus || "qwen-max";
+  if (m.includes("sonnet")) return cfg.models.sonnet || "deepseek-v4.1-flash-1214-direct";
+  if (m.includes("haiku")) return cfg.models.haiku || "deepseek-v4.1-flash-1017";
   if (m.includes("fable")) return cfg.models.fable || "glm-5.3";
   return reqModel;
 }

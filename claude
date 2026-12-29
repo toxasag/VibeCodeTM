@@ -7,7 +7,10 @@ if [ -f "$CONFIG_FILE" ]; then
     eval $(node -e '
       try {
         const c = JSON.parse(require("fs").readFileSync("/home/vibecodetm/.claude/cc-switch.json", "utf8"));
-        if (c.endpoint) console.log("CFG_ENDPOINT=" + JSON.stringify(c.endpoint));
+        if (c.endpoint) {
+          const cleanEndpoint = String(c.endpoint).trim().replace(/\/+$/, "").replace(/\/v1$/i, "");
+          console.log("CFG_ENDPOINT=" + JSON.stringify(cleanEndpoint));
+        }
         if (c.apiKey) console.log("CFG_KEY=" + JSON.stringify(c.apiKey));
         if (c.models) {
           if (c.models.opus) console.log("CFG_OPUS=" + JSON.stringify(c.models.opus));
@@ -34,8 +37,13 @@ else
     export ANTHROPIC_BASE_URL="${CFG_ENDPOINT:-https://api.xpiki.com}"
 fi
 
-export ANTHROPIC_API_KEY="${CFG_KEY:-${ANTHROPIC_API_KEY:-}}"
-export ANTHROPIC_AUTH_TOKEN="${ANTHROPIC_AUTH_TOKEN:-$ANTHROPIC_API_KEY}"
+if [ -n "$CFG_KEY" ]; then
+    export ANTHROPIC_API_KEY="$CFG_KEY"
+    export ANTHROPIC_AUTH_TOKEN="$CFG_KEY"
+else
+    export ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}"
+    export ANTHROPIC_AUTH_TOKEN="${ANTHROPIC_AUTH_TOKEN:-$ANTHROPIC_API_KEY}"
+fi
 export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1"
 
 if [ -f "$SETTINGS_FILE" ]; then
@@ -79,11 +87,11 @@ fi
 map_model() {
   local m="$(echo "$1" | tr '[:upper:]' '[:lower:]')"
   case "$m" in
-    *opus*)   echo "${CFG_OPUS:-combo}" ;;
-    *sonnet*) echo "${CFG_SONNET:-qwen-omni-plus}" ;;
-    *haiku*)  echo "${CFG_HAIKU:-nemotron-bolt}" ;;
+    *opus*)   echo "${CFG_OPUS:-qwen-max}" ;;
+    *sonnet*) echo "${CFG_SONNET:-deepseek-v4.1-flash-1214-direct}" ;;
+    *haiku*)  echo "${CFG_HAIKU:-deepseek-v4.1-flash-1017}" ;;
     *fable*)  echo "${CFG_FABLE:-glm-5.3}" ;;
-    *)        echo "${CFG_SONNET:-${1:-qwen-omni-plus}}" ;;
+    *)        echo "${CFG_SONNET:-${1:-deepseek-v4.1-flash-1214-direct}}" ;;
   esac
 }
 

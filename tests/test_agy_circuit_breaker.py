@@ -72,9 +72,40 @@ def test_is_slot_bucket_ready_respects_circuit():
     print("PASS 4: is_slot_bucket_ready blocks open circuit and allows expired")
 
 
+def test_turn1_current_state_and_blast_radius():
+    import json, shutil, tempfile
+    tmp = tempfile.mkdtemp(prefix="vtm-agy-enrich-")
+    prev_cwd = os.getcwd()
+    try:
+        mem = os.path.join(tmp, ".vibecodetm-memory")
+        os.makedirs(mem, exist_ok=True)
+        with open(os.path.join(mem, "CURRENT_STATE.md"), "w", encoding="utf-8") as f:
+            f.write("# Demo\nSTACK_MARKER_FASTIFY\n")
+        with open(os.path.join(mem, "IMPORTED_BY.md"), "w", encoding="utf-8") as f:
+            f.write("| `backend/src/deals.service.ts` | 3 | `a.ts`, `b.ts`, `c.ts` |\n")
+        with open(os.path.join(mem, "FILE_HISTORY.md"), "w", encoding="utf-8") as f:
+            f.write("| `backend/src/deals.service.ts` | 4 | `1111aaaa` Fix |\n")
+        os.chdir(tmp)
+        payload = json.dumps({"type": "USER_INPUT", "content": "Поправь баг в deals.service.ts срочно"}, ensure_ascii=False)
+        out1 = json.loads(agy.enrich_user_prompt_if_needed(payload, is_first_turn=True))
+        assert "STACK_MARKER_FASTIFY" in out1["content"]
+        assert "Blast Radius" in out1["content"]
+        assert "3 импортёров" in out1["content"]
+        assert "vtm-impact" in out1["content"]
+
+        out2 = json.loads(agy.enrich_user_prompt_if_needed(payload, is_first_turn=False))
+        assert "STACK_MARKER_FASTIFY" not in out2["content"]
+        assert "Blast Radius" in out2["content"]
+        print("PASS 5: Turn-1 CURRENT_STATE injected once + Blast Radius on matching files")
+    finally:
+        os.chdir(prev_cwd)
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     test_429_ladder_and_trip()
     test_sliding_window_prunes_old()
     test_5xx_threshold()
     test_is_slot_bucket_ready_respects_circuit()
-    print("\nALL 4 AGY CIRCUIT BREAKER TESTS PASSED")
+    test_turn1_current_state_and_blast_radius()
+    print("\nALL 5 AGY TESTS PASSED")

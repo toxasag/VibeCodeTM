@@ -119,4 +119,34 @@ for ((i=1; i<=$#; i++)); do
 done
 
 REAL_BIN="/opt/vibecodetm-engines/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe"
+
+# Auto-inject compact CURRENT_STATE.md + mandatory vtm-impact rules on new sessions
+IS_NEW_SESSION=1
+HAS_APPEND_SYS=0
+for ARG in "${NEW_ARGS[@]}"; do
+  case "$ARG" in
+    --resume|-r|--continue|-c|--version|-v|--help|-h) IS_NEW_SESSION=0 ;;
+    --append-system-prompt|--append-system-prompt=*) HAS_APPEND_SYS=1 ;;
+  esac
+done
+
+if [ "$IS_NEW_SESSION" -eq 1 ] && [ "$HAS_APPEND_SYS" -eq 0 ] && [ -f "$PWD/.vibecodetm-memory/CURRENT_STATE.md" ]; then
+  VTM_CTX="$(node -e '
+    const fs = require("fs");
+    try {
+      const raw = fs.readFileSync(process.argv[1], "utf8").trim();
+      if (!raw) process.exit(0);
+      const header = "[VibeCodeTM Auto-Context — НЕ ЛОМАЙ СВЯЗАННОЕ]\n"
+        + "1. ДО правки кода запускай: vtm-impact <файлы> (проверит всех импортёров, горячие файлы и прошлые сессии).\n"
+        + "2. ПОСЛЕ правки (до сдачи) запускай: vtm-impact --git --verify (проверит синтаксис, tsc --noEmit и связанные тесты).\n"
+        + "3. Для глубокого поиска прошлых решений вызывай MCP vibecodetm-memory (memory_search -> memory_timeline -> memory_details).\n\n";
+      const cut = raw.length > 3000 ? raw.slice(0, 3000) + "\n... [полный файл: .vibecodetm-memory/CURRENT_STATE.md]" : raw;
+      process.stdout.write(header + cut);
+    } catch (_) {}
+  ' "$PWD/.vibecodetm-memory/CURRENT_STATE.md" 2>/dev/null || true)"
+  if [ -n "$VTM_CTX" ]; then
+    NEW_ARGS+=("--append-system-prompt" "$VTM_CTX")
+  fi
+fi
+
 exec "$REAL_BIN" "${NEW_ARGS[@]}"

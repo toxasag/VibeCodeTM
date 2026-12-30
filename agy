@@ -1607,7 +1607,96 @@ def find_matched_components_for_prompt(prompt_text, cap_path):
             matched.append(c)
     return matched[:6]
 
-def enrich_user_prompt_if_needed(stdin_str):
+def load_current_state_snippet(max_chars=3400):
+    candidates = [
+        os.path.join(os.getcwd(), ".vibecodetm-memory", "CURRENT_STATE.md"),
+        os.path.join(os.path.dirname(os.getcwd()), ".vibecodetm-memory", "CURRENT_STATE.md"),
+    ]
+    for p in candidates:
+        if os.path.exists(p):
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    raw = f.read().strip()
+                if not raw:
+                    continue
+                if len(raw) <= max_chars:
+                    return raw
+                cut = raw[:max_chars]
+                nl = cut.rfind("\n")
+                return (cut[:nl] if nl > 400 else cut) + "\n... [полный файл: .vibecodetm-memory/CURRENT_STATE.md]"
+            except Exception:
+                pass
+    return ""
+
+
+def find_prompt_blast_radius(prompt_text, max_entries=5):
+    if not prompt_text or len(prompt_text) < 12:
+        return []
+    mem_dir = None
+    for d in (os.path.join(os.getcwd(), ".vibecodetm-memory"), os.path.join(os.path.dirname(os.getcwd()), ".vibecodetm-memory")):
+        if os.path.isdir(d):
+            mem_dir = d
+            break
+    if not mem_dir:
+        return []
+
+    file_tokens = set(re.findall(r"[A-Za-z0-9_./-]+\.(?:ts|tsx|js|jsx|mjs|cjs|py|sql)", prompt_text))
+    basenames = {os.path.basename(tok).lower() for tok in file_tokens if len(os.path.basename(tok)) >= 5}
+    if not basenames:
+        return []
+
+    imp_map = {}
+    ib_path = os.path.join(mem_dir, "IMPORTED_BY.md")
+    if os.path.exists(ib_path):
+        try:
+            with open(ib_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    if not line.startswith("| `"):
+                        continue
+                    cols = [c.strip() for c in line.split("|")]
+                    if len(cols) < 4:
+                        continue
+                    target = cols[1].strip("`")
+                    cnt = cols[2].strip()
+                    imps = re.findall(r"`([^`]+)`", cols[3])
+                    imp_map[target] = (cnt, imps[:5])
+        except Exception:
+            pass
+
+    hist_map = {}
+    fh_path = os.path.join(mem_dir, "FILE_HISTORY.md")
+    if os.path.exists(fh_path):
+        try:
+            with open(fh_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    if not line.startswith("| `"):
+                        continue
+                    cols = [c.strip() for c in line.split("|")]
+                    if len(cols) < 4:
+                        continue
+                    hist_map[cols[1].strip("`")] = cols[2].strip()
+        except Exception:
+            pass
+
+    all_files = sorted(set(imp_map.keys()) | set(hist_map.keys()))
+    hits = []
+    for fp in all_files:
+        if os.path.basename(fp).lower() not in basenames:
+            continue
+        parts = []
+        if fp in imp_map:
+            cnt, sample = imp_map[fp]
+            parts.append(f"{cnt} импортёров" + (f" ({', '.join(sample)})" if sample else ""))
+        if fp in hist_map:
+            parts.append(f"правился в {hist_map[fp]} сессиях")
+        if parts:
+            hits.append(f"- `{fp}`: " + "; ".join(parts))
+        if len(hits) >= max_entries:
+            break
+    return hits
+
+
+def enrich_user_prompt_if_needed(stdin_str, is_first_turn=False):
     if not stdin_str:
         return stdin_str
     try:
@@ -1686,14 +1775,46 @@ def enrich_user_prompt_if_needed(stdin_str):
                         modified = True
                         log(f"[PROMPT ENRICH] Enriched raw prompt with skills: {uniq_skills}")
                 content = obj["content"]
-                # Project Memory & Context Continuity Enforcer
+                # Project Memory & Blast-Radius Continuity Enforcer
+                if is_first_turn and "CURRENT_STATE" not in content and len(content.strip()) > 5:
+                    state_snippet = load_current_state_snippet(3400)
+                    if state_snippet:
+                        state_block = (
+                            "\n\n[Автоконвейер: Живой контекст проекта (CURRENT_STATE)]\n"
+                            + state_snippet + "\n"
+                        )
+                        if "</USER_REQUEST>" in content:
+                            content = content.replace("</USER_REQUEST>", state_block + "\n</USER_REQUEST>")
+                        else:
+                            content = content + state_block
+                        obj["content"] = content
+                        modified = True
+                        log(f"[PROMPT ENRICH] Injected Turn-1 CURRENT_STATE.md ({len(state_snippet)} chars)")
+
+                content = obj["content"]
+                blast_hits = find_prompt_blast_radius(content) if "Blast Radius" not in content else []
+                if blast_hits:
+                    blast_block = (
+                        "\n\n[Автоконвейер: Связанные модули (Blast Radius)]\n"
+                        "Обнаружены зависимости упомянутых файлов (обязательно проверь их через `vtm-impact` до и после правки):\n"
+                        + "\n".join(blast_hits) + "\n"
+                    )
+                    if "</USER_REQUEST>" in content:
+                        content = content.replace("</USER_REQUEST>", blast_block + "\n</USER_REQUEST>")
+                    else:
+                        content = content + blast_block
+                    obj["content"] = content
+                    modified = True
+                    log(f"[PROMPT ENRICH] Injected blast-radius summary for {len(blast_hits)} file(s)")
+
+                content = obj["content"]
                 if "PROJECT_MEMORY" not in content and "docs/PROJECT_MEMORY.md" not in content and len(content.strip()) > 15:
                     memory_enforcer = (
-                        "\n\n[Автоконвейер: Память проекта и непрерывность контекста]\n"
-                        "1. ШАГ 0 (ОБЯЗАТЕЛЬНО): Сначала прочитай `.vibecodetm-memory/CURRENT_STATE.md` (компактная сводка: стек, последние AI-карточки сессий, горячие файлы и свежий хвост `docs/PROJECT_MEMORY.md`), "
-                        "проверь последние коммиты `git log -n 5`, и для поиска прошлых решений вызывай MCP `vibecodetm-memory` (`memory_search` -> `memory_timeline` -> `memory_details`).\n"
-                        "2. Если `docs/PROJECT_MEMORY.md` большой — не читай только его начало; опирайся на `CURRENT_STATE.md`, хвост файла или `grep`.\n"
-                        "3. ФИНАЛЬНЫЙ ШАГ (ПРИ СДАЧЕ): Дополни `docs/PROJECT_MEMORY.md` (дата, что сделано, измененные файлы/порты/сервисы, root cause и живой статус).\n"
+                        "\n\n[Автоконвейер: Память проекта и защита от регрессий]\n"
+                        "1. ДО ПРАВКИ: проверь `.vibecodetm-memory/CURRENT_STATE.md`, MCP `vibecodetm-memory` (`memory_search` -> `memory_timeline` -> `memory_details`) "
+                        "и ОБЯЗАТЕЛЬНО запусти `vtm-impact <файлы>` (покажет всех импортёров, горячие точки и прошлые фиксы).\n"
+                        "2. ПОСЛЕ ПРАВКИ (ДО СДАЧИ): ОБЯЗАТЕЛЬНО запусти `vtm-impact --git --verify` — проверит синтаксис, типы `tsc --noEmit` и связанные тесты во всех задетых модулях.\n"
+                        "3. ФИНАЛЬНЫЙ ШАГ: дополни `docs/PROJECT_MEMORY.md` (дата, что сделано, измененные файлы/порты/сервисы, root cause и живой статус).\n"
                     )
                     if "</USER_REQUEST>" in content:
                         content = content.replace("</USER_REQUEST>", memory_enforcer + "\n</USER_REQUEST>")
@@ -1797,7 +1918,7 @@ def execute_with_resilience(real_bin, args, slots, target_conv_id=None):
             if r:
                 stdin_data = sys.stdin.read()
                 if has_input_fmt:
-                    stdin_data = enrich_user_prompt_if_needed(stdin_data)
+                    stdin_data = enrich_user_prompt_if_needed(stdin_data, is_first_turn=(not target_conv_id))
         except Exception as e:
             log(f"stdin read error: {e}")
 

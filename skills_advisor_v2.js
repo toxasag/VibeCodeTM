@@ -3282,8 +3282,17 @@ function getProjectContext(projectName, currentSessionId = '', rawPrompt = '') {
         } catch(e) {}
     }
 
-    // 1. Dual-anchor project memory: preserves architecture passport at top and recent status at bottom
+    // 1. Compact live CURRENT_STATE.md first, then dual-anchor PROJECT_MEMORY.md
     let projectMemory = '';
+    const currentStatePath = path.join(projDir, '.vibecodetm-memory', 'CURRENT_STATE.md');
+    if (fs.existsSync(currentStatePath)) {
+        try {
+            const rawState = fs.readFileSync(currentStatePath, 'utf8').trim();
+            if (rawState) {
+                projectMemory = rawState.length > 4200 ? rawState.slice(0, 4200) + '\n... [полная сводка в .vibecodetm-memory/CURRENT_STATE.md]' : rawState;
+            }
+        } catch(e) {}
+    }
     const memoryCandidates = [
         path.join(projDir, '.vibecodetm-memory', 'PROJECT_MEMORY.md'),
         path.join(projDir, 'docs', 'PROJECT_MEMORY.md'),
@@ -3291,7 +3300,7 @@ function getProjectContext(projectName, currentSessionId = '', rawPrompt = '') {
         path.join(projDir, 'MEMORY.md'),
         path.join(projDir, 'docs', 'MEMORY.md')
     ];
-    for (const memPath of memoryCandidates) {
+    if (!projectMemory) for (const memPath of memoryCandidates) {
         if (fs.existsSync(memPath)) {
             try {
                 const rawMem = fs.readFileSync(memPath, 'utf8').trim();
@@ -4264,7 +4273,7 @@ ${intentInstruction}
    2. КОНТЕКСТ — границы проекта, стек, файлы, учет предыдущих шагов диалога и связанных коммитов; ОБЯЗАТЕЛЬНО перенеси сюда из блока АВТОПАМЯТЬ релевантные прошлые сессии (ID и что в них делали), «горячие» файлы и список импортёров затрагиваемых файлов — если блок есть.
    3. ЗАДАЧА — точная и полная формулировка цели (сохраняя все сущности, ссылки, файлы и требования пользователя).
    4. АКТИВИРОВАННЫЕ СКИЛЛЫ И ИНСТРУМЕНТЫ — список выбранных скиллов с ЯВНЫМ путем \`~/.gemini/config/skills/<slug>/SKILL.md\` (обязать агента прочитать 2-3 ключевых предметных скилла через view_file перед кодингом) и список MCP с ролью каждого.
-   5. ПОШАГОВЫЙ ПЛАН (Node-Driven) — ШАГ 0: проверь автопамять (.vibecodetm-memory/SESSIONS_INDEX.md, FILE_HISTORY.md, IMPORTED_BY.md или MCP vibecodetm-memory); ${step1Rule}
+   5. ПОШАГОВЫЙ ПЛАН (Node-Driven) — ШАГ 0: прочитай .vibecodetm-memory/CURRENT_STATE.md и проверь автопамять (SESSIONS_INDEX.md, FILE_HISTORY.md, IMPORTED_BY.md или MCP vibecodetm-memory); ${step1Rule}
    ${banListRule}
    ${acceptanceRule}
 5. SELF-CRITIC (Внутренний цензор):

@@ -1690,9 +1690,10 @@ def enrich_user_prompt_if_needed(stdin_str):
                 if "PROJECT_MEMORY" not in content and "docs/PROJECT_MEMORY.md" not in content and len(content.strip()) > 15:
                     memory_enforcer = (
                         "\n\n[Автоконвейер: Память проекта и непрерывность контекста]\n"
-                        "1. ШАГ 0 (ОБЯЗАТЕЛЬНО): Проверь наличие docs/PROJECT_MEMORY.md и последние коммиты git log -n 5. "
-                        "Если docs/PROJECT_MEMORY.md существует — прочитай его через read_file/view_file, чтобы знать текущую архитектуру, порты, выполненные задачи и договоренности.\n"
-                        "2. ФИНАЛЬНЫЙ ШАГ (ПРИ СДАЧЕ): Обнови или создай docs/PROJECT_MEMORY.md, зафиксировав: что сделано, измененные файлы/порты/сервисы, root cause проблем и живой статус системы.\n"
+                        "1. ШАГ 0 (ОБЯЗАТЕЛЬНО): Сначала прочитай `.vibecodetm-memory/CURRENT_STATE.md` (компактная сводка: стек, последние AI-карточки сессий, горячие файлы и свежий хвост `docs/PROJECT_MEMORY.md`), "
+                        "проверь последние коммиты `git log -n 5`, и для поиска прошлых решений вызывай MCP `vibecodetm-memory` (`memory_search` -> `memory_timeline` -> `memory_details`).\n"
+                        "2. Если `docs/PROJECT_MEMORY.md` большой — не читай только его начало; опирайся на `CURRENT_STATE.md`, хвост файла или `grep`.\n"
+                        "3. ФИНАЛЬНЫЙ ШАГ (ПРИ СДАЧЕ): Дополни `docs/PROJECT_MEMORY.md` (дата, что сделано, измененные файлы/порты/сервисы, root cause и живой статус).\n"
                     )
                     if "</USER_REQUEST>" in content:
                         content = content.replace("</USER_REQUEST>", memory_enforcer + "\n</USER_REQUEST>")

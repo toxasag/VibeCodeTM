@@ -893,9 +893,11 @@ function syncAllProjectsMemory({ force = false, projectFilter = null } = {}) {
         fs.writeFileSync(path.join(memoryDir, 'IMPORTED_BY.md'), ib.join('\n') + '\n', 'utf8');
 
         // Build deterministic capabilities manifest (services, hooks, DB tables)
+        let projectCaps = null;
         try {
           const { jsFiles, pyFiles } = getImportedByCached(projectPath);
           const caps = buildCapabilitiesManifest(projectPath, jsFiles, pyFiles);
+          projectCaps = caps;
           fs.writeFileSync(path.join(memoryDir, 'CAPABILITIES.json'), JSON.stringify(caps, null, 2) + '\n', 'utf8');
 
           // Generate human & agent readable COMPONENTS_MAP.md
@@ -1001,6 +1003,25 @@ function syncAllProjectsMemory({ force = false, projectFilter = null } = {}) {
       fs.writeFileSync(path.join(memoryDir, 'FILE_HISTORY.md'), histLines.join('\n') + '\n', 'utf8');
       fs.writeFileSync(path.join(memoryDir, 'SESSIONS_INDEX.md'), indexLines.join('\n') + '\n', 'utf8');
       fs.writeFileSync(path.join(memoryDir, 'SESSIONS_DIGEST.md'), digestParts.join('\n') + '\n', 'utf8');
+      try {
+        let capsForState = null;
+        try {
+          const capFile = path.join(memoryDir, 'CAPABILITIES.json');
+          if (fs.existsSync(capFile)) capsForState = JSON.parse(fs.readFileSync(capFile, 'utf8'));
+        } catch (e) {}
+        const currentStateMd = buildCurrentStateMarkdown({
+          projectName,
+          projectPath,
+          projSessions,
+          summariesMap,
+          hist,
+          caps: capsForState,
+          fmtDateFn: fmtDate,
+        });
+        fs.writeFileSync(path.join(memoryDir, 'CURRENT_STATE.md'), currentStateMd, 'utf8');
+      } catch (csErr) {
+        console.error('[ProjectMemory] CURRENT_STATE.md failed for', projectName, csErr.message);
+      }
 
       summary.push({ project: projectName, sessions: projSessions.length, summaries: summariesMap.size, memoryDir });
     }
@@ -1019,7 +1040,157 @@ function syncAllProjectsMemory({ force = false, projectFilter = null } = {}) {
   }
 }
 
-module.exports = { syncAllProjectsMemory };
+function detectProjectStackLines(projectPath) {
+  const lines = [];
+  const pkgCandidates = ['package.json', 'backend/package.json', 'frontend/package.json', 'web/package.json'];
+  const keyLibs = ['next', 'react', 'vue', 'nuxt', 'svelte', 'fastify', 'express', 'nestjs', '@nestjs/core', 'drizzle-orm', 'prisma', '@prisma/client', 'pg', 'ioredis', 'redis', 'tailwindcss', 'better-sqlite3', 'playwright'];
+  for (const rel of pkgCandidates) {
+    const fp = path.join(projectPath, rel);
+    if (!fs.existsSync(fp)) continue;
+    try {
+      const pkg = JSON.parse(fs.readFileSync(fp, 'utf8'));
+      const allDeps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
+      const picked = keyLibs.filter((k) => allDeps[k]);
+      const label = rel === 'package.json' ? (pkg.name || 'root') : rel.replace('/package.json', '');
+      if (picked.length > 0 || pkg.name) {
+        lines.push(`- **${label}** (\`${rel}\`): ${picked.length ? picked.join(', ') : (pkg.name || 'Node.js')}`);
+      }
+    } catch (e) {}
+  }
+  if (fs.existsSync(path.join(projectPath, 'pyproject.toml')) || fs.existsSync(path.join(projectPath, 'requirements.txt'))) {
+    lines.push('- **Python**: обнаружен `pyproject.toml`/`requirements.txt`');
+  }
+  if (fs.existsSync(path.join(projectPath, 'Cargo.toml'))) lines.push('- **Rust**: обнаружен `Cargo.toml`');
+  if (fs.existsSync(path.join(projectPath, 'go.mod'))) lines.push('- **Go**: обнаружен `go.mod`');
+  const compose = ['docker-compose.yml', 'docker-compose.yaml', 'compose.yml'].find((f) => fs.existsSync(path.join(projectPath, f)));
+  if (compose) lines.push(`- **Docker**: \`${compose}\``);
+  return lines;
+}
+
+function buildCurrentStateMarkdown({ projectName, projectPath, projSessions = [], summariesMap = new Map(), hist = [], caps = null, fmtDateFn = fmtDate }) {
+  const safeParseArr = (val) => {
+    if (Array.isArray(val)) return val;
+    try {
+      const parsed = JSON.parse(val || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  };
+  const clip = (str, n) => {
+    const s = String(str || '').replace(/\s+/g, ' ').trim();
+    return s.length > n ? s.slice(0, n - 1) + '…' : s;
+  };
+
+  const out = [
+    `# ${projectName} — Актуальное состояние проекта (CURRENT_STATE)`,
+    ``,
+    `> Обновлено: **${fmtDateFn(Date.now())} MSK** | Сессий: **${projSessions.length}** | AI-карточек: **${summariesMap.size}**`,
+    `> Читай этот файл **первым** на старте любой новой сессии. Для глубокого поиска используй MCP \`vibecodetm-memory\` (\`memory_search\` → \`memory_timeline\` → \`memory_details\`).`,
+    ``,
+  ];
+
+  // 1. Stack & Git
+  const stackLines = detectProjectStackLines(projectPath);
+  if (stackLines.length > 0) {
+    out.push('## 1. Стек', ...stackLines, '');
+  }
+  try {
+    const branch = execFileSync('git', ['-C', projectPath, 'branch', '--show-current'], { encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const logRaw = execFileSync('git', ['-C', projectPath, 'log', '-n', '6', '--date=short', '--pretty=format:%h %ad %s'], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    if (branch || logRaw) {
+      out.push(`## 2. Git (${branch || 'detached'})`);
+      if (logRaw) {
+        for (const l of logRaw.split('\n').filter(Boolean)) out.push(`- \`${l}\``);
+      }
+      out.push('');
+    }
+  } catch (e) {}
+
+  // 2. Last 6 AI session cards (newest first)
+  const ordered = [...projSessions].sort((a, b) => Number(b.updated_at || 0) - Number(a.updated_at || 0));
+  const withSum = ordered.filter((s) => summariesMap.has(s.id));
+  const picked = (withSum.length > 0 ? withSum : ordered).slice(0, 6);
+  if (picked.length > 0) {
+    out.push('## 3. Последние сессии и AI-карточки');
+    for (const s of picked) {
+      const shortId = String(s.id || '').slice(0, 8);
+      const ai = summariesMap.get(s.id) || null;
+      const title = clip((ai && ai.title_short) || s.name || shortId, 110);
+      const dt = fmtDateFn(s.updated_at);
+      out.push(`### [\`${shortId}\`] ${title} (${dt}, ${s.status || '—'})`);
+      if (ai) {
+        if (ai.summary) out.push(clip(ai.summary, 320));
+        const changes = safeParseArr(ai.changes_json).slice(0, 4);
+        if (changes.length) {
+          out.push('**Изменения:** ' + changes.map((x) => clip(x, 120)).join('; '));
+        }
+        const contracts = safeParseArr(ai.contracts_json).slice(0, 3);
+        if (contracts.length) {
+          out.push('**Контракты/API/БД:** ' + contracts.map((x) => clip(x, 120)).join('; '));
+        }
+        const risks = safeParseArr(ai.fixes_and_risks_json).slice(0, 2);
+        if (risks.length) {
+          out.push('**Фиксы/риски:** ' + risks.map((x) => clip(x, 130)).join('; '));
+        }
+      } else {
+        out.push('*(AI-карточка ещё в очереди суммаризации — детали в `sessions/' + shortId + '.md`)*');
+      }
+      out.push('');
+    }
+  }
+
+  // 3. Hotspots & Capabilities counts
+  if (Array.isArray(hist) && hist.length > 0) {
+    out.push('## 4. Горячие файлы (чаще всего правились)');
+    for (const [file, arr] of hist.slice(0, 10)) {
+      const cnt = Array.isArray(arr) ? arr.length : 0;
+      out.push(`- \`${file}\` (${cnt} сессий)`);
+    }
+    out.push('');
+  }
+  if (caps && (caps.components || caps.services || caps.hooks)) {
+    const compCnt = Array.isArray(caps.components) ? caps.components.length : 0;
+    const svcCnt = Array.isArray(caps.services) ? caps.services.length : 0;
+    const hookCnt = Array.isArray(caps.hooks) ? caps.hooks.length : 0;
+    out.push(`**Карта кода:** UI-компоненты: **${compCnt}**, сервисы: **${svcCnt}**, хуки: **${hookCnt}**. Перед написанием нового проверяй \`.vibecodetm-memory/COMPONENTS_MAP.md\` и \`.vibecodetm-memory/IMPORTED_BY.md\`.`, '');
+  }
+
+  // 4. Fresh tail of docs/PROJECT_MEMORY.md (never head-truncated!)
+  const pmCandidates = [
+    path.join(projectPath, 'docs', 'PROJECT_MEMORY.md'),
+    path.join(projectPath, 'PROJECT_MEMORY.md'),
+  ];
+  for (const pmPath of pmCandidates) {
+    if (!fs.existsSync(pmPath)) continue;
+    try {
+      const raw = fs.readFileSync(pmPath, 'utf8').trim();
+      if (!raw) continue;
+      const kb = Math.max(1, Math.round(Buffer.byteLength(raw, 'utf8') / 1024));
+      let tail = raw;
+      if (raw.length > 3200) {
+        const sliced = raw.slice(-3200);
+        const nl = sliced.indexOf('\n');
+        tail = nl !== -1 && nl < 400 ? sliced.slice(nl + 1) : sliced;
+      }
+      const relPm = path.relative(projectPath, pmPath);
+      out.push(`## 5. Свежий хвост \`${relPm}\` (всего ${kb} КБ)`);
+      out.push(tail, '');
+      break;
+    } catch (e) {}
+  }
+
+  let md = out.join('\n') + '\n';
+  if (Buffer.byteLength(md, 'utf8') > 14000) {
+    while (Buffer.byteLength(md, 'utf8') > 13800) {
+      md = md.slice(0, Math.floor(md.length * 0.92));
+    }
+    md += '\n\n*(обрезано до 14 КБ — полная история в `SESSIONS_DIGEST.md` и MCP `vibecodetm-memory`)*\n';
+  }
+  return md;
+}
+
+module.exports = { syncAllProjectsMemory, buildCurrentStateMarkdown };
 
 if (require.main === module) {
   const force = process.argv.includes('--force');

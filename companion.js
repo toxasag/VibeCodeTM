@@ -4760,10 +4760,18 @@ try {
 
     const { summarizePendingSessions } = require('./session-summarizer.js');
     const runMemorySummarize = () => {
-        summarizePendingSessions({ maxPerRun: 1 })
+        summarizePendingSessions({ maxPerRun: 2 })
             .then(r => {
+                if (r && r.ok === false) {
+                    console.error('[ProjectMemory] summarizer error:', r.error);
+                    return;
+                }
                 if (r && r.processed > 0) {
-                    console.log('[ProjectMemory] AI-summarized:', r.results.filter(x => x.ok).map(x => `${x.project}:${x.shortId}`).join(', '));
+                    console.log('[ProjectMemory] AI-summarized:', r.results.filter(x => x.ok).map(x => `${x.project}:${x.shortId}(${x.modelUsed || '?'})`).join(', '));
+                }
+                const failed = (r && Array.isArray(r.results)) ? r.results.filter(x => !x.ok && !x.skipped) : [];
+                if (failed.length > 0) {
+                    console.error('[ProjectMemory] summarizer failed:', failed.map(x => `${x.project || '?'}:${x.shortId || '?'}=${x.error}`).join(' | '));
                 }
             })
             .catch(e => console.error('[ProjectMemory] summarizer error:', e.message));

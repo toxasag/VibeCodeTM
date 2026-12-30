@@ -2,13 +2,19 @@
 "use strict";
 
 const fs = require("fs");
+const http = require("http");
+const https = require("https");
 const path = require("path");
 const { spawn } = require("child_process");
 const { openMemoryDb } = require("./memory-db.js");
 
 const AGY_BIN = fs.existsSync("/opt/vibecodetm-engines/bin/agy") ? "/opt/vibecodetm-engines/bin/agy" : "agy";
 const LOCK_FILE = "/tmp/vibecodetm-summarizer.lock";
-const MODELS = ["gemini-3.8-flash-low", "gpt-oss-120b-medium"];
+const BRIDGE_URL = process.env.VTM_BRIDGE_URL || "http://127.0.0.1:4835/v1/messages";
+const BRIDGE_MODELS = ["claude-sonnet-4-5", "claude-opus-4-5"];
+const AGY_FALLBACK_MODELS = ["Gemini Carbon (Low)", "Gemini Helium (Low)", "Gemini Hydrogen (Low)"];
+const FAIL_COOLDOWN_MS = 15 * 60 * 1000;
+const failedCooldowns = new Map();
 
 let inMemoryRunning = false;
 
@@ -56,6 +62,67 @@ function fmtDate(ts) {
   const pad = n => String(n).padStart(2, "0");
   const msk = new Date(d.getTime() + 3 * 3600 * 1000);
   return `${msk.getUTCFullYear()}-${pad(msk.getUTCMonth() + 1)}-${pad(msk.getUTCDate())} ${pad(msk.getUTCHours())}:${pad(msk.getUTCMinutes())}`;
+}
+
+function invokeBridgePrompt(promptText, model, timeoutMs = 45000) {
+  return new Promise((resolve, reject) => {
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(BRIDGE_URL);
+    } catch (e) {
+      return reject(new Error(`invalid BRIDGE_URL: ${BRIDGE_URL}`));
+    }
+    const payload = JSON.stringify({
+      model,
+      max_tokens: 1800,
+      stream: false,
+      messages: [{ role: "user", content: promptText }],
+    });
+    const headers = {
+      "Content-Type": "application/json",
+      "Content-Length": Buffer.byteLength(payload),
+    };
+    if (process.env.ANTHROPIC_API_KEY) {
+      headers["x-api-key"] = process.env.ANTHROPIC_API_KEY;
+    }
+    const client = parsedUrl.protocol === "https:" ? https : http;
+    const req = client.request(
+      {
+        hostname: parsedUrl.hostname,
+        port: parsedUrl.port || (parsedUrl.protocol === "https:" ? 443 : 80),
+        path: parsedUrl.pathname + (parsedUrl.search || ""),
+        method: "POST",
+        headers,
+        timeout: timeoutMs,
+      },
+      (res) => {
+        const chunks = [];
+        res.on("data", (c) => chunks.push(c));
+        res.on("end", () => {
+          const raw = Buffer.concat(chunks).toString("utf8");
+          if (res.statusCode < 200 || res.statusCode >= 300) {
+            return reject(new Error(`bridge HTTP ${res.statusCode} (${model}): ${raw.slice(0, 180)}`));
+          }
+          try {
+            const data = JSON.parse(raw);
+            const text = Array.isArray(data.content)
+              ? data.content.filter((b) => b && b.type === "text" && b.text).map((b) => b.text).join("\n").trim()
+              : "";
+            if (!text) return reject(new Error(`bridge empty response (${model})`));
+            return resolve(text);
+          } catch (e) {
+            return reject(new Error(`bridge bad JSON (${model}): ${e.message}`));
+          }
+        });
+      }
+    );
+    req.on("timeout", () => {
+      req.destroy(new Error(`bridge timeout after ${Math.round(timeoutMs / 1000)}s (${model})`));
+    });
+    req.on("error", (err) => reject(err));
+    req.write(payload);
+    req.end();
+  });
 }
 
 function invokeAgyPrompt(promptText, model, timeoutMs = 55000) {
@@ -317,21 +384,39 @@ async function summarizeOneSession(db, sess) {
   const prompt = buildSummarizerPrompt(sess, msgs);
   let parsed = null;
   let modelUsed = "";
-  let lastErr = null;
+  const errors = [];
 
-  for (const model of MODELS) {
+  for (const model of BRIDGE_MODELS) {
     try {
-      const raw = await invokeAgyPrompt(prompt, model, 60000);
+      const raw = await invokeBridgePrompt(prompt, model, 45000);
       parsed = extractJsonObject(raw);
-      modelUsed = model;
+      modelUsed = `bridge:${model}`;
       break;
     } catch (e) {
-      lastErr = e;
+      errors.push(`bridge:${model}=${e.message}`);
     }
   }
 
   if (!parsed) {
-    return { ok: false, error: lastErr ? lastErr.message : "all models failed" };
+    for (const model of AGY_FALLBACK_MODELS) {
+      try {
+        const raw = await invokeAgyPrompt(prompt, model, 65000);
+        parsed = extractJsonObject(raw);
+        modelUsed = `agy:${model}`;
+        break;
+      } catch (e) {
+        errors.push(`agy:${model}=${e.message}`);
+      }
+    }
+  }
+
+  if (!parsed) {
+    return {
+      ok: false,
+      shortId: sess.short_id,
+      project: sess.project_name,
+      error: errors.join(" ; ").slice(0, 500) || "all models failed",
+    };
   }
 
   const outcome = ["done", "partial", "failed", "qa_only"].includes(parsed.outcome) ? parsed.outcome : "done";
@@ -374,7 +459,7 @@ async function summarizeOneSession(db, sess) {
   return { ok: true, shortId: sess.short_id, project: sess.project_name, modelUsed, title: parsed.title_short };
 }
 
-async function summarizePendingSessions({ maxPerRun = 2, projectFilter = null, sessionFilter = null } = {}) {
+async function summarizePendingSessions({ maxPerRun = 2, projectFilter = null, sessionFilter = null, ignoreCooldown = false } = {}) {
   if (inMemoryRunning) return { ok: true, skipped: "already_running" };
   if (!acquireLock()) return { ok: true, skipped: "lock_held" };
   inMemoryRunning = true;
@@ -383,6 +468,7 @@ async function summarizePendingSessions({ maxPerRun = 2, projectFilter = null, s
   try {
     db = openMemoryDb();
     const quietBefore = Date.now() - 120000;
+    const fetchLimit = Math.max(maxPerRun * 5, 20);
     let sql = `
       SELECT sm.*
       FROM sessions_meta sm
@@ -401,9 +487,19 @@ async function summarizePendingSessions({ maxPerRun = 2, projectFilter = null, s
       params.push(sessionFilter, sessionFilter);
     }
     sql += ` ORDER BY sm.updated_at DESC LIMIT ?`;
-    params.push(maxPerRun);
+    params.push(fetchLimit);
 
-    const queue = db.prepare(sql).all(...params);
+    const candidates = db.prepare(sql).all(...params);
+    const now = Date.now();
+    const queue = [];
+    for (const cand of candidates) {
+      if (queue.length >= maxPerRun) break;
+      const key = `${cand.session_id}:${cand.source_hash}`;
+      const cdUntil = failedCooldowns.get(key) || 0;
+      if (!ignoreCooldown && cdUntil > now) continue;
+      queue.push(cand);
+    }
+
     if (!queue.length) {
       return { ok: true, processed: 0, results: [] };
     }
@@ -413,7 +509,13 @@ async function summarizePendingSessions({ maxPerRun = 2, projectFilter = null, s
     for (const sess of queue) {
       const r = await summarizeOneSession(db, sess);
       results.push(r);
-      if (r.ok) touchedProjects.add(sess.project_path);
+      const key = `${sess.session_id}:${sess.source_hash}`;
+      if (r.ok) {
+        failedCooldowns.delete(key);
+        touchedProjects.add(sess.project_path);
+      } else if (!r.skipped) {
+        failedCooldowns.set(key, Date.now() + FAIL_COOLDOWN_MS);
+      }
     }
 
     db.close();
@@ -442,7 +544,12 @@ async function summarizePendingSessions({ maxPerRun = 2, projectFilter = null, s
   }
 }
 
-module.exports = { summarizePendingSessions };
+module.exports = {
+  summarizePendingSessions,
+  extractJsonObject,
+  buildTranscriptSnippet,
+  _resetCooldowns: () => failedCooldowns.clear(),
+};
 
 if (require.main === module) {
   const args = process.argv.slice(2);
@@ -455,7 +562,7 @@ if (require.main === module) {
   const projectFilter = getArg("--project");
   const sessionFilter = getArg("--session");
 
-  summarizePendingSessions({ maxPerRun: limit, projectFilter, sessionFilter })
+  summarizePendingSessions({ maxPerRun: limit, projectFilter, sessionFilter, ignoreCooldown: backfill })
     .then(res => {
       console.log(JSON.stringify(res, null, 2));
       process.exit(res.ok ? 0 : 1);

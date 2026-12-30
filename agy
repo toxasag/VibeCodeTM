@@ -31,6 +31,10 @@ LOCK_FILE = "/home/vibecodetm/.agy_rotate.lock"
 PATCH_MARKER = "/opt/vibecodetm-engines/bin/.agy_patched"
 QUOTA_COOLDOWN_SECONDS = 180
 BURST_COOLDOWN_SECONDS = 45
+CB_WINDOW_SECONDS = 600        # 10-minute sliding failure window
+CB_429_LADDER = (45, 180, 900) # 1st burst -> 45s, 2nd -> 3m, 3rd+ -> 15m circuit open
+CB_5XX_THRESHOLD = 3           # 3 transient 503/capacity drops in 10m -> open circuit
+CB_5XX_COOLDOWN = 120          # 2m cooldown for flapping 5xx slot
 QUOTA_CACHE_TTL = 90
 QUOTA_MIN_FRACTION = 0.02
 QUOTA_API_URL = "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels"
@@ -662,12 +666,48 @@ def get_slot_bucket_rem(info, bucket, now=None):
         return None
     return float(rem)
 
+def compute_circuit_breaker(info, now_ts, kind="429"):
+    """Pure sliding-window circuit breaker state computation for AGY slots."""
+    field = "recent_429_ts" if kind == "429" else "recent_5xx_ts"
+    raw = info.get(field) if isinstance(info, dict) else None
+    cutoff = int(now_ts) - CB_WINDOW_SECONDS
+    ts_list = []
+    if isinstance(raw, list):
+        for item in raw:
+            try:
+                t = int(item)
+                if cutoff <= t <= int(now_ts) + 5:
+                    ts_list.append(t)
+            except Exception:
+                pass
+    ts_list.append(int(now_ts))
+    ts_list = ts_list[-10:]
+    hits = len(ts_list)
+    if kind == "429":
+        idx = min(hits - 1, len(CB_429_LADDER) - 1)
+        cooldown_sec = CB_429_LADDER[idx]
+        tripped = hits >= len(CB_429_LADDER)
+    else:
+        tripped = hits >= CB_5XX_THRESHOLD
+        cooldown_sec = CB_5XX_COOLDOWN if tripped else 0
+    return {
+        "field": field,
+        "timestamps": ts_list,
+        "hits": hits,
+        "cooldown_sec": cooldown_sec,
+        "tripped": tripped,
+        "circuit_open_until": (int(now_ts) + cooldown_sec) if tripped else 0,
+    }
+
+
 def is_slot_bucket_ready(info, bucket, now=None):
     if not isinstance(info, dict):
         return True
     if now is None:
         now = time.time()
     if info.get("needs_verification") or info.get("status") == "needs_verification":
+        return False
+    if int(info.get("circuit_open_until") or 0) > now:
         return False
     bcs = info.get("bucket_cooldowns")
     if isinstance(bcs, dict) and bucket in bcs:
@@ -1951,6 +1991,9 @@ def execute_with_resilience(real_bin, args, slots, target_conv_id=None):
                         "error_code": None,
                         "message": None,
                         "quota_cooldown_until": 0,
+                        "circuit_open_until": 0,
+                        "recent_429_ts": [],
+                        "recent_5xx_ts": [],
                         "bucket_cooldowns": {used_bucket: 0},
                         "email": get_email_from_token_file(cur_slot_path),
                     }
@@ -2046,7 +2089,10 @@ def execute_with_resilience(real_bin, args, slots, target_conv_id=None):
                 now_i = int(time.time())
                 cd_reason = f"cooldown={QUOTA_COOLDOWN_SECONDS}s"
                 if cur_slot_name:
-                    cd_until = now_i + QUOTA_COOLDOWN_SECONDS
+                    prev_info = load_slot_health().get(cur_slot_name, {})
+                    cb = compute_circuit_breaker(prev_info, now_i, kind="429")
+                    cd_until = now_i + max(QUOTA_COOLDOWN_SECONDS, cb["cooldown_sec"])
+                    cd_reason = f"cooldown={cd_until - now_i}s (hits={cb['hits']})"
                     live_q = fetch_slot_quotas(cur_slot_name, cur_slot_path, force=True) if cur_slot_path else None
                     if isinstance(live_q, dict) and isinstance(live_q.get(bucket), dict):
                         bq = live_q[bucket]
@@ -2056,9 +2102,16 @@ def execute_with_resilience(real_bin, args, slots, target_conv_id=None):
                             cd_until = rts
                             cd_reason = f"exhausted rem={rem*100:.1f}% reset={format_ts_msk(rts)}"
                         elif rem is not None and rem > 0.05:
-                            cd_until = now_i + BURST_COOLDOWN_SECONDS
-                            cd_reason = f"burst rate-limit rem={rem*100:.1f}% cooldown={BURST_COOLDOWN_SECONDS}s"
-                    update_slot_health(cur_slot_name, {"bucket_cooldowns": {bucket: cd_until}})
+                            cd_until = now_i + cb["cooldown_sec"]
+                            cd_reason = f"burst rate-limit rem={rem*100:.1f}% cooldown={cb['cooldown_sec']}s (hits={cb['hits']})"
+                    patch_429 = {
+                        "bucket_cooldowns": {bucket: cd_until},
+                        "recent_429_ts": cb["timestamps"],
+                    }
+                    if cb["tripped"]:
+                        patch_429["circuit_open_until"] = cb["circuit_open_until"]
+                        log(f"[CIRCUIT BREAKER] Slot {cur_slot_name} tripped ({cb['hits']}x 429 in {CB_WINDOW_SECONDS}s) -> open for {cb['cooldown_sec']}s")
+                    update_slot_health(cur_slot_name, patch_429)
                     tried_slots.add(cur_slot_name)
 
                 if attempt < max_total_attempts - 1:
@@ -2128,6 +2181,15 @@ def execute_with_resilience(real_bin, args, slots, target_conv_id=None):
                 delay = calculate_backoff(net_retries)
                 net_retries += 1
                 log(f"[RESILIENCE RETRY] Transient 503 or capacity drop detected (attempt {attempt+1}, net_retry={net_retries}/{MAX_503_ATTEMPTS}, exit={proc.returncode}). Backing off for {delay}s...")
+
+                if cur_slot_name:
+                    cb5 = compute_circuit_breaker(load_slot_health().get(cur_slot_name, {}), int(time.time()), kind="5xx")
+                    patch_5xx = {"recent_5xx_ts": cb5["timestamps"]}
+                    if cb5["tripped"]:
+                        patch_5xx["circuit_open_until"] = cb5["circuit_open_until"]
+                        tried_slots.add(cur_slot_name)
+                        log(f"[CIRCUIT BREAKER] Slot {cur_slot_name} tripped ({cb5['hits']}x 5xx/capacity in {CB_WINDOW_SECONDS}s) -> open for {cb5['cooldown_sec']}s")
+                    update_slot_health(cur_slot_name, patch_5xx)
 
                 # Fallback model if Google cluster has no capacity or 503 persists
                 if is_capacity_error(combined) or attempt >= 1:

@@ -245,6 +245,44 @@
         animation: vtmUploadShimmer 1s ease-in-out infinite;
       }
 
+      /* Passive anti-laziness stub banner under finished code blocks */
+      .vtm-lazy-stub-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin: 4px 0 10px;
+        padding: 6px 10px;
+        border-radius: 7px;
+        border: 1px solid rgba(245, 158, 11, 0.4);
+        background: rgba(245, 158, 11, 0.08);
+        color: #92400e;
+        font-size: 11.5px;
+        line-height: 1.35;
+      }
+      :root.dark .vtm-lazy-stub-banner,
+      html.dark .vtm-lazy-stub-banner,
+      .dark .vtm-lazy-stub-banner {
+        background: rgba(245, 158, 11, 0.12);
+        color: #fcd34d;
+        border-color: rgba(251, 191, 36, 0.35);
+      }
+      .vtm-lazy-stub-btn {
+        border: 1px solid rgba(217, 119, 6, 0.45);
+        background: rgba(245, 158, 11, 0.18);
+        color: inherit;
+        font-size: 11px;
+        font-weight: 600;
+        border-radius: 5px;
+        padding: 3px 9px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .vtm-lazy-stub-btn:hover {
+        background: rgba(245, 158, 11, 0.3);
+      }
+
       /* =========================================================================
          2. QUEUE & SESSION ACTION BUTTONS
          ========================================================================= */
@@ -3773,6 +3811,73 @@
   // OBSERVER & LIFECYCLE
   // =========================================================================
 
+  // =========================================================================
+  // PASSIVE ANTI-LAZINESS STUB DETECTOR (HIGH-PRECISION, POST-STREAM ONLY)
+  // =========================================================================
+  const LAZY_STUB_RES = [
+    /\/\/\s*(?:\.\.\.|…)\s*(?:existing|rest of|unchanged|same as|remaining|more code|остальной код|код без изменений|далее аналогично|остальная часть)/i,
+    /\/\*\s*(?:\.\.\.|…)\s*(?:existing|rest of|unchanged|остальной код|без изменений)/i,
+    /#\s*(?:\.\.\.|…)\s*(?:existing|rest of|unchanged|остальной код|без изменений)/i,
+    /(?:\/\/|#)\s*TODO\s*:\s*(?:implement|add logic|fill in|complete this|реализовать|дописать|добавить логику)/i,
+    /\bpass\s*#\s*TODO\b/i,
+  ];
+
+  function scanCodeBlocksForLazyStubs() {
+    const now = Date.now();
+    const blocks = document.querySelectorAll("pre");
+    for (const pre of blocks) {
+      if (pre.dataset.vtmStubChecked === "1") continue;
+      if (pre.closest("aside, #vtm-project-upload-modal, #vtm-settings-gemini-panel, #vtm-upload-zip-modal")) continue;
+      const text = pre.textContent || "";
+      const len = text.length;
+      if (len < 40 || len > 120000) continue;
+
+      if (pre.dataset.vtmStubLen !== String(len)) {
+        pre.dataset.vtmStubLen = String(len);
+        pre.dataset.vtmStubTs = String(now);
+        continue;
+      }
+      const stableMs = now - Number(pre.dataset.vtmStubTs || now);
+      if (stableMs < 2000) continue;
+
+      pre.dataset.vtmStubChecked = "1";
+      let hit = "";
+      for (const re of LAZY_STUB_RES) {
+        const m = text.match(re);
+        if (m && m[0]) {
+          hit = m[0].trim().slice(0, 64);
+          break;
+        }
+      }
+      if (!hit) continue;
+      if (pre.nextElementSibling && pre.nextElementSibling.classList.contains("vtm-lazy-stub-banner")) continue;
+
+      const banner = document.createElement("div");
+      banner.className = "vtm-lazy-stub-banner";
+      const label = document.createElement("span");
+      label.textContent = `Найдена заглушка в коде: «${hit}»`;
+      const actions = document.createElement("span");
+      actions.style.cssText = "display:inline-flex;align-items:center;gap:6px;";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "vtm-lazy-stub-btn";
+      btn.textContent = "Дописать без заглушек";
+      btn.onclick = () => {
+        insertPathIntoComposer("Допиши код полностью без заглушек («TODO» / «остальной код без изменений» / сокращений) — выдай полный рабочий вариант.");
+      };
+      const dismiss = document.createElement("button");
+      dismiss.type = "button";
+      dismiss.style.cssText = "background:none;border:none;color:inherit;cursor:pointer;font-size:13px;padding:0 3px;opacity:0.75;";
+      dismiss.textContent = "✕";
+      dismiss.onclick = () => banner.remove();
+      actions.appendChild(btn);
+      actions.appendChild(dismiss);
+      banner.appendChild(label);
+      banner.appendChild(actions);
+      pre.insertAdjacentElement("afterend", banner);
+    }
+  }
+
   function runEnhancements() {
     try { injectEnhancementStyles(); } catch(e) {}
     try { initGestureZoomEngine(); } catch(e) {}
@@ -3780,6 +3885,7 @@
     try { syncUploadChipProgressUI(); } catch(e) {}
     try { updateAttachButtonTooltip(); } catch(e) {}
     try { hookProjectFileUploadEntries(); } catch(e) {}
+    try { scanCodeBlocksForLazyStubs(); } catch(e) {}
     try { hookQueueItems(); } catch(e) {}
     try { hookSessionRenaming(); } catch(e) {}
     try { refactorProjectBlock(); } catch(e) {}

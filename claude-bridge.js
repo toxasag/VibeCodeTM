@@ -8,6 +8,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const { compactOldToolResults, getCompactionConfig } = require("./vtm-bridge-guards.js");
 
 const PORT = parseInt(process.env.BRIDGE_PORT || "4835", 10);
 const CC_SWITCH_FILE = "/home/vibecodetm/.claude/cc-switch.json";
@@ -128,10 +129,15 @@ function anthropicToOpenAi(body, cfg) {
     }
   }));
 
+  const compacted = compactOldToolResults(openAiMessages);
+  if (compacted.compactedCount > 0) {
+    console.log(`[Bridge] Compacted ${compacted.compactedCount} old tool_result(s), saved ~${Math.round(compacted.savedChars / 1024)} KB`);
+  }
+
   const targetModel = resolveModel(body.model, cfg);
   const payload = {
     model: targetModel,
-    messages: openAiMessages,
+    messages: compacted.messages,
     stream: Boolean(body.stream)
   };
   if (openAiTools.length > 0) payload.tools = openAiTools;
@@ -149,7 +155,7 @@ const server = http.createServer((req, res) => {
   if (req.method === "GET" && (req.url === "/health" || req.url === "/")) {
     const cfg = getCcConfig();
     res.writeHead(200, { "Content-Type": "application/json" });
-    return res.end(JSON.stringify({ ok: true, bridge: "active", endpoint: cfg.endpoint, models: cfg.models }));
+    return res.end(JSON.stringify({ ok: true, bridge: "active", endpoint: cfg.endpoint, models: cfg.models, compaction: getCompactionConfig() }));
   }
 
   if (req.method === "POST" && req.url.includes("/messages/count_tokens")) {

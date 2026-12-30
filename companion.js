@@ -602,6 +602,9 @@ function clearSlotHealthFlags(slotNum, email, { probing = false } = {}) {
         error_code: null,
         message: null,
         quota_cooldown_until: 0,
+        circuit_open_until: 0,
+        recent_429_ts: [],
+        recent_5xx_ts: [],
         email: email || prev.email || '',
         updated_at: Math.floor(Date.now() / 1000)
     };
@@ -2754,6 +2757,7 @@ function getSkillsIndex() {
                         tierLabel: exists ? (h.tier_info ? h.tier_info.tierLabel : (inferredBlockReason === 'no_license' ? 'No License' : null)) : null,
                         paidTierName: exists && h.tier_info ? (h.tier_info.paidTierName || null) : null,
                         quotaCooldownUntil: exists ? Number(h.quota_cooldown_until || 0) : 0,
+                        circuitOpenUntil: exists ? Number(h.circuit_open_until || 0) : 0,
                         bucketCooldowns: exists && h.bucket_cooldowns && typeof h.bucket_cooldowns === 'object' ? h.bucket_cooldowns : {},
                         quotas,
                         activeSessionsCount: 0,
